@@ -241,3 +241,137 @@ def test_bfloat16_tiny_and_reconstruction_probe():
     assert result['timing']['new_tokens']==3
     assert probe.summary()['prefill.turboquant_reconstruction']['calls']>0
     assert probe.summary()['prefill.compression']['calls']==2
+
+
+def test_hybrid_suite_exact_request_and_no_calibration():
+    suite=common.HYBRID_METHODS
+    assert list(suite)==['full','kvzip_pack4','none_pack4','snapkv_pack2','rdkv_packed']
+    assert suite['full']==common.METHODS['full']
+    assert suite['kvzip_pack4']['pack_bits']==4 and suite['kvzip_pack4']['memory_budget']==.1
+    assert suite['none_pack4']['pack_bits']==4 and suite['none_pack4'].get('memory_budget') is None
+    assert suite['snapkv_pack2']['pack_bits']==2 and suite['snapkv_pack2']['memory_budget']==.1
+    assert suite['rdkv_packed']['optional'] and suite['rdkv_packed']['rdkv_packed']
+    assert all(c['press']!='triattention' for c in suite.values())
+
+
+@pytest.mark.parametrize('method',['none_pack4','snapkv_pack2','rdkv_packed'])
+def test_new_hybrid_paths_tiny_bfloat16(method):
+    from run import build_press
+    config=common.HYBRID_METHODS[method]
+    press=build_press(config)
+    if method=='rdkv_packed':assert press.measure_packed is True
+    pipe=Pipe(tiny().to(dtype=torch.bfloat16))
+    options={k:config.get(k) for k in ('pack_bits','memory_budget')}
+    result=engine.trial(pipe,press,'document','question','',3,**options)
+    assert result['timing']['new_tokens']==3 and result['document_resident_bytes']>0
+    assert result['requested_memory_budget']==config.get('memory_budget')
+    if config.get('pack_bits'):
+        assert result['packed_payload_bytes']>0
+        assert result['document_resident_bytes']<result['full_document_bytes']
+    if press is not None:assert press.compression_ratio==config['ratio']
+    if method=='rdkv_packed':
+        assert result['codec_size_forecast_bytes']>0
+        assert result['document_resident_bytes']>=result['full_document_bytes']
+
+
+def test_hybrid_analysis_uses_only_new_session_anchor(tmp_path):
+    for method in common.HYBRID_METHODS:
+        (tmp_path/(method+'_timing.jsonl')).write_text(json.dumps(row(method))+'\n')
+    report=analyze.summarize(tmp_path,['one'],methods=common.HYBRID_METHODS,samples=20)
+    assert report['status']=='ready_for_review'
+    assert [r['method'] for r in report['table']]==list(common.HYBRID_METHODS)
+    r=row('kvzip_pack4');r['session_id']='old_anchor_session'
+    (tmp_path/'kvzip_pack4_timing.jsonl').write_text(json.dumps(r)+'\n')
+    with pytest.raises(ValueError,match='different GPUs/sessions'):
+        analyze.summarize(tmp_path,['one'],methods=common.HYBRID_METHODS,samples=20)
+
+
+@pytest.mark.parametrize('failure',[None,'optional_smoke','optional_timeout','optional_corrupt','baseline'])
+def test_hybrid_queue_anchor_optional_skip_no_triattention(monkeypatch,tmp_path,failure):
+    import lab
+    subset=tmp_path/'harness/subsets/timing_100.json'
+    subset.parent.mkdir(parents=True)
+    subset.write_text((common.ROOT/'harness/subsets/timing_100.json').read_text())
+    monkeypatch.setattr(lab,'ROOT',tmp_path)
+    received=[]
+    def preflight(data,stats):
+        assert stats is None
+        return dict(gpu_name='test',gpu_uuid='test')
+    monkeypatch.setattr(lab,'preflight',preflight)
+    monkeypatch.setattr(lab,'prepare_assets',lambda *a:dict(model_revision='test'))
+    monkeypatch.setattr(lab,'assert_idle',lambda:None)
+    monkeypatch.setattr(lab,'archive',lambda p:None)
+    monkeypatch.setattr(analyze,'summarize',lambda *a,**k:{'fixture':True})
+    monkeypatch.setattr(analyze,'emit',lambda *a,**k:None)
+    monkeypatch.setattr(analyze,'emit_profiles',lambda *a,**k:None)
+    def fake_run(command,**kwargs):
+        if str(lab.HERE/'run.py') not in command:return SimpleNamespace(returncode=0)
+        assert '--triattention-stats' not in command
+        method=command[command.index('--method')+1]
+        assert method!='triattention'
+        folder=Path(command[command.index('--output-dir')+1]);stage=folder.name
+        received.append((stage,method))
+        if method=='full' and stage=='smoke' and failure=='baseline':return SimpleNamespace(returncode=1)
+        if method=='rdkv_packed':
+            assert kwargs['timeout']==(3600 if stage=='timing' else 180)
+            if stage=='smoke' and failure=='optional_smoke':return SimpleNamespace(returncode=1)
+            if stage=='timing' and failure=='optional_timeout':raise lab.subprocess.TimeoutExpired(command,3600)
+            if stage=='timing' and failure=='optional_corrupt':
+                (folder/(method+'_timing.jsonl')).write_text('{partial')
+                return SimpleNamespace(returncode=1)
+        else:assert kwargs['timeout'] is None
+        n=100 if stage=='timing' else 2
+        (folder/(method+'_timing.jsonl')).write_text('\n'.join(json.dumps({'status':'ok'}) for _ in range(n))+'\n')
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(lab.subprocess,'run',fake_run)
+    monkeypatch.setattr(sys,'argv',['lab.py','--suite','hybrid','--output-dir',str(tmp_path)])
+    if failure=='baseline':
+        with pytest.raises(RuntimeError,match='Baseline smoke failed'):lab.main()
+    else:lab.main()
+    status=json.loads((tmp_path/'queue_status.json').read_text())
+    if failure=='baseline':assert status['state']=='stopped'
+    else:
+        assert status['required_jobs_successful'] is True
+        assert status['all_jobs_successful']==(failure is None)
+        assert next(m for stage,m in received if stage=='timing')=='full'
+        if failure=='optional_timeout':
+            assert status['jobs']['timing/rdkv_packed']['timed_out']
+            assert ('profiles','rdkv_packed') not in received
+        if failure=='optional_smoke':assert ('timing','rdkv_packed') not in received
+        if failure=='optional_corrupt':
+            assert status['jobs']['timing/rdkv_packed']['invalid_output']
+            assert (tmp_path/'timing/rdkv_packed_timing.invalid.jsonl').read_text()=='{partial'
+
+
+def test_update_rejects_unexpected_paths_and_changed_shared_code(tmp_path):
+    import install_hybrid_update as update
+    with pytest.raises(ValueError,match='unexpected path'):
+        update.safe_target(tmp_path,'members/vedant/serving/../../outside')
+    with pytest.raises(ValueError,match='unexpected path'):
+        update.safe_target(tmp_path,'harness/serve.py')
+    f=tmp_path/'harness/serve.py';f.parent.mkdir();f.write_bytes(b'changed')
+    with pytest.raises(ValueError,match='Shared acquisition code changed'):
+        update.validate_base(tmp_path,{'base_sources':{'harness/serve.py':update.digest(b'old')}})
+
+
+@pytest.mark.parametrize('corrupt',[False,True])
+def test_update_verifies_all_downloads_before_replacing_files(monkeypatch,tmp_path,corrupt):
+    import io
+    import install_hybrid_update as update
+    relative='members/vedant/serving/common.py'
+    target=tmp_path/relative;target.parent.mkdir(parents=True);target.write_bytes(b'old runner')
+    content=b'new runner'
+    manifest={'base_sources':{},'files':{relative:update.digest(content)}}
+    def download(url,**kwargs):
+        if url.endswith('HYBRID_UPDATE_MANIFEST.json'):return io.BytesIO(json.dumps(manifest).encode())
+        return io.BytesIO(b'corrupt' if corrupt else content)
+    monkeypatch.setattr(update.urllib.request,'urlopen',download)
+    monkeypatch.setattr(sys,'argv',['install_hybrid_update.py','--revision','a'*40,'--root',str(tmp_path)])
+    if corrupt:
+        with pytest.raises(ValueError,match='checksum mismatch'):update.main()
+        assert target.read_bytes()==b'old runner'
+    else:
+        update.main()
+        assert target.read_bytes()==content
+        backup=list((tmp_path/'results').rglob('common.py'))
+        assert len(backup)==1 and backup[0].read_bytes()==b'old runner'

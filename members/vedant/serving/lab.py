@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from common import ROOT, MODEL, REVISION, METHODS, select_records, sha, source_hashes, write_json
+from common import ROOT, MODEL, REVISION, METHODS, SUITES, select_records, sha, source_hashes, write_json
 
 HERE = Path(__file__).resolve().parent
 ADAPTER = 'higokri/RestoreKV-Llama-3.1-8B-Instruct'
@@ -62,11 +62,11 @@ def preflight(data, stats):
     sys.path.insert(0,str(ROOT/'harness'))
     from run_longbench import make_press
     records = select_records(data,ROOT/'harness/subsets/timing_100.json')
-    if not stats.is_file():
+    if stats is not None and not stats.is_file():
         raise FileNotFoundError(f'Need the team-approved TriAttention statistics file: {stats}')
     info = gpu_info()
     info.update(runtime={name:metadata.version(name) for name in ('torch','transformers','kvpress','tokenizers','peft','safetensors','rapidfuzz','rouge')},
-                data_sha256=sha(data),stats_sha256=sha(stats),timing_records=len(records),sources=source_hashes(),
+                data_sha256=sha(data),stats_sha256=sha(stats) if stats else None,timing_records=len(records),sources=source_hashes(),
                 cuda_runtime=torch.version.cuda,python=sys.version)
     return info
 
@@ -109,24 +109,42 @@ def archive(output):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data',type=Path,default=ROOT/'data/processed_longbench/processed_longbench_dev.jsonl')
-    parser.add_argument('--triattention-stats',type=Path,required=True,help='explicit team-approved calibration file; hashed in every run')
-    parser.add_argument('--stats-label',required=True,help='e.g. approved_train_split or provisional_old_stats')
-    parser.add_argument('--output-dir',type=Path,default=ROOT/'results/vedant_serving_lab')
+    parser.add_argument('--suite',choices=SUITES,default='standard')
+    parser.add_argument('--triattention-stats',type=Path,help='required only when the suite includes TriAttention')
+    parser.add_argument('--stats-label',help='e.g. approved_train_split or provisional_old_stats')
+    parser.add_argument('--output-dir',type=Path)
+    parser.add_argument('--reuse-assets-from',type=Path,help='reuse an existing assets.json without network/model downloads')
+    parser.add_argument('--optional-timeout-seconds',type=int,default=3600,help='cap optional RDKV acquisition; smoke/profiles cap at 180 seconds')
     parser.add_argument('--prepare-only',action='store_true')
     parser.add_argument('--smoke-only',action='store_true')
     parser.add_argument('--resume-session',action='store_true',help='explicitly acknowledge same reserved hardware session after interruption')
     args=parser.parse_args()
+    methods=SUITES[args.suite]
+    if 'triattention' in methods and (args.triattention_stats is None or not args.stats_label):
+        parser.error('standard suite requires --triattention-stats and --stats-label')
+    if args.suite == 'hybrid' and args.triattention_stats is not None:
+        parser.error('hybrid suite does not run or depend on TriAttention calibration')
+    if args.optional_timeout_seconds < 1:
+        parser.error('--optional-timeout-seconds must be positive')
+    args.stats_label=args.stats_label or 'not_applicable_no_triattention'
+    args.output_dir=args.output_dir or ROOT/('results/vedant_serving_hybrids' if args.suite=='hybrid' else 'results/vedant_serving_lab')
     args.output_dir=args.output_dir.resolve();args.output_dir.mkdir(parents=True,exist_ok=True)
     lock=(ROOT/'.vedant_serving.lock').open('a')
     try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError:raise SystemExit('A serving queue is already running. Do not launch a second copy.')
     info=preflight(args.data,args.triattention_stats)
     write_json(args.output_dir/'preflight_latest.json',info)
-    assets=prepare_assets(args.output_dir/'assets.json')
+    assets_path=args.output_dir/'assets.json'
+    if args.reuse_assets_from and not assets_path.exists():
+        saved=json.loads(args.reuse_assets_from.read_text())
+        if saved.get('model_revision') != REVISION or saved.get('adapter_repo') != ADAPTER:
+            raise ValueError('Reused asset manifest does not match this protocol')
+        write_json(assets_path,saved)
+    assets=prepare_assets(assets_path)
     if args.prepare_only:
         print('Assets cached. Run without --prepare-only on the reserved idle GPU.',flush=True);return
     session_path=args.output_dir/'session.json'
-    identity={**info,'assets':assets,'stats_label':args.stats_label}
+    identity={**info,'assets':assets,'stats_label':args.stats_label,'suite':args.suite,'methods':list(methods)}
     if session_path.exists():
         session=json.loads(session_path.read_text())
         if session['identity'] != identity:
@@ -149,40 +167,60 @@ def main():
             capture.write(utc()+'\n');capture.flush()
             subprocess.run(['nvidia-smi'],stdout=capture,stderr=subprocess.STDOUT,check=True)
         command=[sys.executable,str(HERE/'run.py'),'--method',method,'--data',str(args.data.resolve()),
-                 '--output-dir',str(folder),'--session',str(session_path),'--triattention-stats',str(args.triattention_stats.resolve())]
+                 '--output-dir',str(folder),'--session',str(session_path)]
+        if args.triattention_stats:command+=['--triattention-stats',str(args.triattention_stats.resolve())]
         if stage=='smoke':command+=['--smoke']
         if stage=='profiles':command+=['--profile']
         print(f'{utc()} START {stage}/{method}',flush=True)
+        timeout=(min(180,args.optional_timeout_seconds) if stage!='timing' else args.optional_timeout_seconds) if methods[method].get('optional') else None
+        timed_out=False
         with (folder/(method+'.log')).open('a') as log:
-            result=subprocess.run(command,cwd=ROOT,env=environment,stdout=log,stderr=subprocess.STDOUT)
+            try:
+                result=subprocess.run(command,cwd=ROOT,env=environment,stdout=log,stderr=subprocess.STDOUT,timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out=True
+                result=subprocess.CompletedProcess(command,124)
+                log.write('\nOPTIONAL JOB TIMEOUT: partial rows retained; no automatic retry.\n')
         result_path=folder/(method+'_timing.jsonl')
         from common import read_rows
-        rows=read_rows(result_path) if result_path.exists() else []
+        invalid_output=False
+        try:
+            rows=read_rows(result_path) if result_path.exists() else []
+        except json.JSONDecodeError:
+            if not methods[method].get('optional'):raise
+            # A timeout can interrupt a JSONL write. Preserve those bytes as
+            # evidence, exclude them from analysis, and continue required work.
+            result_path.replace(result_path.with_suffix('.invalid.jsonl'))
+            rows=[]
+            invalid_output=True
         expected=2 if stage in ('smoke','profiles') else 100
         passed=result.returncode==0 and len(rows)==expected and all(r['status']=='ok' for r in rows)
-        status[f'{stage}/{method}']={'exit_code':result.returncode,'records':len(rows),'all_successful':passed,'updated_utc':utc()}
+        status[f'{stage}/{method}']={'exit_code':result.returncode,'records':len(rows),'all_successful':passed,'updated_utc':utc(),'optional':bool(methods[method].get('optional')),'timed_out':timed_out,'invalid_output':invalid_output}
         write_json(args.output_dir/'queue_status.json',{'state':'running','jobs':status})
         print(f'{utc()} END {stage}/{method}: {status[f"{stage}/{method}"]}',flush=True)
         return passed
     try:
         # All methods face the same two short smoke documents before acquisition.
         good=[]
-        for method in METHODS:
+        for method in methods:
             passed=execute(method,'smoke')
             if method=='full' and not passed:raise RuntimeError('Baseline smoke failed. See smoke/full.log; do not acquire invalid comparisons.')
             if passed:good.append(method)
         if not args.smoke_only:
+            timing_good=[]
             for method in good:
                 passed=execute(method,'timing')
+                if passed:timing_good.append(method)
                 if method=='full' and not passed:raise RuntimeError('Full baseline did not finish cleanly. Inspect timing/full.log.')
-            for method in good:execute(method,'profiles')
+            for method in timing_good:execute(method,'profiles')
             import analyze
             ids=json.loads((ROOT/'harness/subsets/timing_100.json').read_text())
-            report=analyze.summarize(args.output_dir/'timing',ids)
+            report=analyze.summarize(args.output_dir/'timing',ids,methods=methods)
             analyze.emit(report,args.output_dir/'analysis')
-            analyze.emit_profiles(args.output_dir/'profiles',args.output_dir/'analysis')
+            analyze.emit_profiles(args.output_dir/'profiles',args.output_dir/'analysis',methods=methods)
         write_json(args.output_dir/'queue_status.json',{'state':'finished','jobs':status,'finished_utc':utc(),
-                   'all_jobs_successful':len(status)==(8 if args.smoke_only else 24) and all(x['all_successful'] for x in status.values())})
+                   'suite':args.suite,'required_jobs_successful':all(status.get(stage+'/'+method,{}).get('all_successful',False) for method in methods if not methods[method].get('optional') for stage in (('smoke',) if args.smoke_only else ('smoke','timing','profiles'))),
+                   'all_jobs_successful':len(status)==len(methods)*(1 if args.smoke_only else 3) and all(x['all_successful'] for x in status.values())})
     except BaseException as error:
         write_json(args.output_dir/'queue_status.json',{'state':'stopped','jobs':status,'error':str(error),'stopped_utc':utc()})
         raise

@@ -20,6 +20,15 @@ METHODS = {
     'restorekv_pack4': {'press': 'restorekv', 'ratio': .9, 'pack_bits': 4, 'memory_budget': .1},
     'turboquant_mse_3bit': {'press': 'turboquant_mse_3bit', 'ratio': 0.},
 }
+HYBRID_METHODS = {
+    'full': {'press': 'none', 'ratio': 0.},
+    'kvzip_pack4': {'press': 'kvzip', 'ratio': .9, 'pack_bits': 4, 'memory_budget': .1},
+    'none_pack4': {'press': 'none', 'ratio': 0., 'pack_bits': 4},
+    'snapkv_pack2': {'press': 'snapkv', 'ratio': .9, 'pack_bits': 2, 'memory_budget': .1},
+    'rdkv_packed': {'press': 'rdkv', 'ratio': .9, 'rdkv_packed': True, 'optional': True},
+}
+ALL_METHODS = {**METHODS, **HYBRID_METHODS}
+SUITES = {'standard': METHODS, 'hybrid': HYBRID_METHODS}
 
 
 def sha(path):

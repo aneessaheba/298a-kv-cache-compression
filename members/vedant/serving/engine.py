@@ -187,6 +187,8 @@ def trial(pipe, press, context, question, answer_prefix, max_new_tokens, *, pack
                              decode_memory['peak_allocated']) if v is not None]
         peak = max(peaks) if peaks else None
         return {'prediction': prediction,
+            'effective_compression_ratio': getattr(press, 'compression_ratio', 0.),
+            'requested_memory_budget': memory_budget,
             'timing': {**timing, 'prefill_s': prefilled - start, 'pack_s': pack_s,
                        'ttft_s': prefilled - start + pack_s + timing['first_token_s']},
             'context_tokens': int(encoded['context_ids'].shape[1]),

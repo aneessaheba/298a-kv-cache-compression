@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from common import (ROOT, MODEL, REVISION, PROTOCOL, METHODS, prepare_resume,
+from common import (ROOT, MODEL, REVISION, PROTOCOL, ALL_METHODS, prepare_resume,
                     select_records, sha, source_hashes, write_json, read_rows)
 
 
@@ -25,9 +25,16 @@ def utc():
     return datetime.now(timezone.utc).isoformat()
 
 
+def build_press(config, stats=None):
+    sys.path.insert(0, str(ROOT / 'harness'))
+    from run_longbench import make_press
+    return make_press(config['press'], config['ratio'], triattention_stats=stats,
+                      rdkv_packed=config.get('rdkv_packed', False))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--method', required=True, choices=METHODS)
+    parser.add_argument('--method', required=True, choices=ALL_METHODS)
     parser.add_argument('--data', type=Path, default=ROOT / 'data/processed_longbench/processed_longbench_dev.jsonl')
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--session', type=Path, required=True)
@@ -41,7 +48,7 @@ def main():
     records = select_records(args.data, subset, smoke=args.smoke or args.profile)
     session = json.loads(args.session.read_text())
     specification = {'protocol': PROTOCOL, 'session': session, 'method': args.method,
-        'configuration': METHODS[args.method], 'model': args.model, 'revision': args.revision,
+        'configuration': ALL_METHODS[args.method], 'model': args.model, 'revision': args.revision,
         'data_sha256': sha(args.data), 'subset_sha256': sha(subset),
         'record_ids': [r['record_id'] for r in records], 'smoke': args.smoke,
         'profile': args.profile, 'repeats': 1 if args.smoke else 3,
@@ -67,7 +74,6 @@ def main():
     import engine
     sys.path.insert(0, str(ROOT / 'harness'))
     import longbench
-    from run_longbench import make_press
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError('This acquisition runner requires BF16 CUDA; local tests use offline tiny models')
     actual_uuid = subprocess.check_output(['nvidia-smi','--query-gpu=uuid','--format=csv,noheader'], text=True).strip()
@@ -75,9 +81,10 @@ def main():
         raise ValueError('Physical GPU UUID differs from this session')
     from huggingface_hub.constants import HF_HUB_CACHE
     assets = session['identity']['assets']
-    adapter_ref = Path(HF_HUB_CACHE)/('models--'+assets['adapter_repo'].replace('/','--'))/'refs/main'
-    if adapter_ref.read_text().strip() != assets['adapter_revision']:
-        raise ValueError('Cached RestoreKV adapter revision changed')
+    if ALL_METHODS[args.method]['press'] == 'restorekv':
+        adapter_ref = Path(HF_HUB_CACHE)/('models--'+assets['adapter_repo'].replace('/','--'))/'refs/main'
+        if adapter_ref.read_text().strip() != assets['adapter_revision']:
+            raise ValueError('Cached RestoreKV adapter revision changed')
     if torch.cuda.get_device_name(0) != session['gpu_name']:
         raise ValueError('GPU differs from this session manifest')
     print(f'{utc()} loading {args.method}; {len(todo)} records remain', flush=True)
@@ -87,8 +94,8 @@ def main():
         raise ValueError('Model revision differs from the pinned revision')
     tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision, local_files_only=True)
     pipe = KVPressTextGenerationPipeline(model=model, tokenizer=tokenizer)
-    config = METHODS[args.method]
-    press = make_press(config['press'], config['ratio'], triattention_stats=args.triattention_stats)
+    config = ALL_METHODS[args.method]
+    press = build_press(config, args.triattention_stats)
     # KVzip internally loads a tokenizer by model name. Bind that load to our pinned
     # tokenizer revision, while preserving its own prompt logic and avoiding HTTP.
     loader = AutoTokenizer.from_pretrained
@@ -115,6 +122,7 @@ def main():
                 started = time.perf_counter()
                 row = {'record_id': record['record_id'], 'task': record['task'], 'press': config['press'],
                     'method': args.method, 'compression_ratio': config['ratio'], 'pack_bits': config.get('pack_bits'),
+                    'memory_budget': config.get('memory_budget'), 'rdkv_packed': config.get('rdkv_packed', False),
                     'run_fingerprint': run_id, 'protocol': PROTOCOL, 'dtype': 'bfloat16',
                     'score_scale': '0-1', 'model_revision': args.revision, 'session_id': session['session_id'],
                     'gpu': session['gpu_name'], 'gpu_uuid': session['gpu_uuid'], 'timestamp_utc': utc(),

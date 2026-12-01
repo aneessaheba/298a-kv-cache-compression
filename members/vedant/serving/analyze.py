@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
-from common import METHODS, PROTOCOL, read_rows, write_json
+from common import METHODS, SUITES, PROTOCOL, read_rows, write_json
 
 
 def finite(value):
@@ -49,8 +49,8 @@ def capacity(rows, *, tokens, reserve_bytes=2_000_000_000):
         'kind': 'capacity planning estimate; shared workspace; concurrency/latency SLO not measured'}
 
 
-def summarize(folder, expected_ids, *, expected_repeats=3, samples=2000):
-    paths = {method: Path(folder)/(method+'_timing.jsonl') for method in METHODS}
+def summarize(folder, expected_ids, *, expected_repeats=3, samples=2000, methods=None):
+    paths = {method: Path(folder)/(method+'_timing.jsonl') for method in (METHODS if methods is None else methods)}
     runs, issues, identities = {}, [], set()
     for method, path in paths.items():
         if not path.exists():
@@ -109,8 +109,9 @@ def summarize(folder, expected_ids, *, expected_repeats=3, samples=2000):
             record['peak_gpu_gb'] = max((r['peak_gpu_bytes'] for r in rows if r['peak_gpu_bytes'] is not None),default=0)/1e9 or None
             record['capacity'] = {str(n):capacity(rows,tokens=n) for n in (8192,16384,32768)}
             record['memory_note'] = ('BF16 reconstructed cache retained; codec size is a forecast, not retained packed storage'
-                if method.startswith('turboquant') else ('hidden tokens remain resident' if method in ('kvzip','restorekv','rdkv')
-                else 'retained cache storage measured, including metadata'))
+                if method.startswith('turboquant') else ('packed codec is measured during prefill; BF16 reconstructed cache remains resident' if method == 'rdkv_packed'
+                else ('hidden tokens remain resident' if method in ('kvzip','restorekv','rdkv')
+                else 'retained cache storage measured, including metadata')))
             record['mean_score_on_this_subset'] = mean(r['score'] for r in all_rows)*100
         table.append(record)
     return {'protocol':PROTOCOL,'status':'ready_for_review' if not issues else 'incomplete_or_requires_review',
@@ -172,20 +173,21 @@ def main():
     parser.add_argument('--ids',type=Path,required=True)
     parser.add_argument('--output-dir',type=Path,required=True)
     parser.add_argument('--profiles',type=Path)
+    parser.add_argument('--suite',choices=SUITES,default='standard')
     args=parser.parse_args()
-    report=summarize(args.results,json.loads(args.ids.read_text()))
+    report=summarize(args.results,json.loads(args.ids.read_text()),methods=SUITES[args.suite])
     emit(report,args.output_dir)
-    if args.profiles:emit_profiles(args.profiles,args.output_dir)
+    if args.profiles:emit_profiles(args.profiles,args.output_dir,methods=SUITES[args.suite])
     print(report['status']);print('\n'.join(report['issues']))
 
 
 
 
-def emit_profiles(folder, output):
+def emit_profiles(folder, output, *, methods=None):
     """Separate synchronized hooks: nested compression/reconstruction times never added together."""
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     records=[]
-    for method in METHODS:
+    for method in (METHODS if methods is None else methods):
         path=Path(folder)/(method+'_timing.jsonl')
         if not path.exists():continue
         for row in read_rows(path):
