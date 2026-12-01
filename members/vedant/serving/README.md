@@ -1,5 +1,7 @@
 # Vedant — serving measurements (professor point 3)
 
+**Requested extension:** [hybrid timing suite and lab commands](HYBRIDS.md). Its fresh full-cache anchor and new hybrid rows are pending GPU acquisition; it does not rerun TriAttention.
+
 The November 30 RTX 5090 acquisition is complete: see [verified results and review findings](../results/serving_2026-11-30/README.md). This folder preserves the runner and original preparation protocol for all eight requested configurations. The supplied image initially lacked dependencies; user-authorized container-only installation kept Torch/CUDA pinned, and all 120 tests passed on the lab runtime. The installation permission and exact experiment are documented with the results. Use this folder's audited runner for this acquisition; the shared harness and method implementations are unchanged.
 
 ## What is ready
