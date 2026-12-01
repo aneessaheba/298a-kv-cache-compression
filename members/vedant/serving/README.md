@@ -1,6 +1,6 @@
 # Vedant — serving measurements (professor point 3)
 
-This is the local preparation for the team's serving study, across all eight requested configurations. It does not contain new RTX 5090 measurements. Use this folder's audited runner for this acquisition; the shared harness and method implementations are unchanged.
+The November 30 RTX 5090 acquisition is complete: see [verified results and review findings](../results/serving_2026-11-30/README.md). This folder preserves the runner and original preparation protocol for all eight requested configurations. The supplied image initially lacked dependencies; user-authorized container-only installation kept Torch/CUDA pinned, and all 120 tests passed on the lab runtime. The installation permission and exact experiment are documented with the results. Use this folder's audited runner for this acquisition; the shared harness and method implementations are unchanged.
 
 ## What is ready
 
@@ -98,6 +98,10 @@ python members/vedant/serving/analyze.py \
   --output-dir results/vedant_serving_lab/analysis
 ```
 
-## Remaining work
+## Original acquisition checklist (now completed)
 
-Only acquisition on the reserved RTX 5090, inspection of actual output/errors, and return of the results can establish the serving findings. The supplied TriAttention calibration still needs the owner's approval or replacement. No local CPU test can validate 8B model VRAM fit, installed lab kernels, actual serving latency or a claimed speedup. The package automates analysis and archiving so no new benchmark coding is planned at the lab.
+The recorded RTX 5090 acquisition and independent result audit are complete; see the results link above. Future reruns must still perform preflight/smoke checks on the intended runtime. The measured TriAttention calibration still needs the owner's approval or replacement. No CPU test alone validates GPU fit, CUDA kernels or a serving speedup.
+
+## Current status
+
+All eight smoke, timing and profile jobs completed successfully on November 30. The record data and actual review findings are linked above. No acquisition remains for the seven non-provisional configurations. TriAttention needs approval of the measured calibration or a clearly labelled replacement run. This serving study does not establish the separate task/budget-adaptive objective. The original runbook below its introductory status is retained as preparation guidance, not a statement that the recorded measurements are still pending.

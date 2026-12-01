@@ -1,5 +1,7 @@
 # TurboQuant — Team 6 reference implementation
 
+**November 30 serving study completed:** eight configurations, 100 shared documents each, three repeats, zero OOMs. See [verified serving measurements and charts](results/serving_2026-11-30/README.md). TurboQuant retains BF16 cache memory in this path; TriAttention calibration remains provisional.
+
 Version 0.3.0. The reference implementation and Semester 1 RTX 5090 experiments are complete: nine fixed settings (7,200 predictions), one adaptive experiment (800 predictions), and 512 real-KV calibration layer reports. All recorded predictions independently re-score without mismatches. See [verified results and charts](results/sem1/analysis/RESULTS.md), [Workbook 2 contribution](docs/WORKBOOK_2_CONTRIBUTION.md), and [evidence/procedure](results/sem1/README.md).
 
 The adaptive allocator selected 3-bit QJL in all 32 layers; no adaptive quality improvement is established. Packed-cache size is computed; reconstructed BF16 remains resident, so these experiments do not demonstrate physical VRAM savings or serving speedups.
