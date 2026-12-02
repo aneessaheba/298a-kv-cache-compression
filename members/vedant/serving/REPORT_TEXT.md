@@ -11,3 +11,11 @@ The proposed 2 GB workspace allowance was insufficient: observed peak-excess res
 The only automatic analysis review item is TriAttention's provisional calibration. The owner must approve the exact measured statistics or provide a replacement for a new labelled run. This work completes the serving-measurement contribution and does not validate the separate task/budget-adaptive allocation objective. See the linked result README for raw data, evidence, exact source/model/runtime hashes, all eight methods and full limitations.
 
 [Results and evidence](../results/serving_2026-11-30/README.md)
+
+## Requested hybrid extension (separate fresh-anchor session)
+
+A second session measured a fresh full-cache anchor, KVzip packed at 4 bits with a 0.1 byte budget, full-document packing at 4 bits without a budget, SnapKV packed at 2 bits with a 0.1 budget, and native packed RDKV. All 15 smoke/acquisition/profile jobs passed; 500 main rows with three repeats completed without OOM. Independent canonical rescoring and regenerated analysis match every saved result. TriAttention was excluded.
+
+Within this session, full cache averaged 1.188 s compute TTFT, 42.66 decode tokens/s, 1.501 GB resident document cache and a 48.28 subset score. KVzip packed averaged 5.470 s, 14.52 tokens/s, 0.150 GB (about 10% resident share) and a 52.41 subset score. This is a memory/quality/latency tradeoff in the reference implementation, not a demonstrated serving speedup or established general quality improvement. Whole-document 4-bit packing retained all document tokens and used about 31.26% of full-cache bytes including metadata. SnapKV 2-bit packing reached about 9.99%. Native packed RDKV completed but reconstructs and retains BF16 cache tensors. Peak allocation and analytical capacity remain distinct from steady cache savings, and workspace needs exceed 2 GB. Absolute timings from the earlier and hybrid sessions must remain separately labelled.
+
+[Hybrid results, full table and evidence](../results/serving_hybrids_2026-11-30/README.md)

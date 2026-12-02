@@ -69,8 +69,8 @@
     "members/vedant/serving/install_hybrid_update.py": "42e1b8a924dded94f83fa595c678b969c835623406fa6b656aaaa494c39709b7",
     "members/vedant/serving/lab_run.sh": "7ec997c64a90cd0d95d785951697921148124114f339360fb9b7fb2992ae0bd3",
     "members/vedant/serving/tests/test_serving_audit.py": "710c2ddf259ef6fd3e1c74ae2108122eafaf8e29d496af0b2e1df6c489460bce",
-    "members/vedant/serving/README.md": "832b528ff7773c334578ff8b1cb332a9b60b81b717711f7759e5dc6f1deff5b2",
-    "members/vedant/serving/HYBRIDS.md": "7fba47f23817d54711c14bd5592e1b5e34001dfab98591d7045e596af1e325fb",
+    "members/vedant/serving/README.md": "7a3821920c92cff1cf456c8ce33d79bb177735280e0a7c3d8f2715b263310d32",
+    "members/vedant/serving/HYBRIDS.md": "16d4e9034e9a54277d8422a2b505d5b2a3c8b5ed0c8ad53872ed31d44f91ed04",
     "members/vedant/serving/HYBRID_VALIDATION.json": "a594b7c9401862f6eed4bd4ce67fe717144fb77baceaf1583e4ba42b3cfed8bf",
     "members/vedant/serving/hybrid_test_results.xml": "e8bb8472e2ba3ed3eca836fca16928d76750077e1e302f67ddac4db1f5d3ede8"
   }
