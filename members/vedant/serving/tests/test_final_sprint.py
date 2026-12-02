@@ -149,3 +149,51 @@ def test_final_queue_checks_then_serial_parts_and_independent_failures(monkeypat
     assert ('C_acquisition' in calls)==(failed!='C')
     state=json.loads((out/'queue_status.json').read_text())
     assert state['state']=='finished' and state['all_commands_successful']==(failed is None)
+
+
+def test_snapshot_selection_matches_the_prepared_cache():
+    from tools_worker import snapshot_options,MODEL_PATTERNS,COMPRESSOR_PATTERNS
+    assets={'compressor_repo':'owner/compressor','compressor_revision':'c'*40}
+    model=snapshot_options(common.MODEL,assets,{})
+    assert model=={'revision':common.REVISION,'local_files_only':True,'allow_patterns':MODEL_PATTERNS}
+    compressor=snapshot_options('owner/compressor',assets,{})
+    assert compressor['revision']=='c'*40 and compressor['allow_patterns']==COMPRESSOR_PATTERNS
+    from fnmatch import fnmatch
+    assert any(fnmatch('config.json',p) for p in model['allow_patterns'])
+    assert any(fnmatch('model-00001-of-00004.safetensors',p) for p in model['allow_patterns'])
+    assert not any(fnmatch('LICENSE',p) for p in model['allow_patterns'])
+    assert not any(fnmatch('README.md',p) for p in model['allow_patterns'])
+    with pytest.raises(ValueError):snapshot_options('unexpected/repo',assets,{})
+
+
+def test_tools_worker_pins_lazy_pipeline_and_snapshot_imports(monkeypatch,tmp_path):
+    import tools_worker as worker
+    import transformers
+    import transformers.pipelines as pipelines
+    import huggingface_hub
+    import lab
+    model_calls=[];snapshot_calls=[]
+    def model(*a,**kw):model_calls.append(kw);return object()
+    def snapshot(repo,*a,**kw):snapshot_calls.append((repo,kw));return '/cached/snapshot'
+    monkeypatch.setattr(pipelines,'pipeline',model)
+    monkeypatch.setattr(huggingface_hub,'snapshot_download',snapshot)
+    monkeypatch.setattr(lab,'gpu_info',lambda:dict(gpu_name='fixture',gpu_uuid='fixture'))
+    def script(*a,**kw):
+        # Use exactly the from-import idiom in the provided scripts, not the
+        # patched root attribute, which did not cover the lazy import path.
+        from transformers import pipeline
+        from huggingface_hub import snapshot_download
+        pipeline('kv-press-text-generation',model=common.MODEL,device='cuda')
+        snapshot_download(common.MODEL)
+        snapshot_download('owner/compressor')
+    monkeypatch.setattr(worker.runpy,'run_path',script)
+    assets=tmp_path/'assets.json'
+    assets.write_text(json.dumps({'model_revision':common.REVISION,'compressor_repo':'owner/compressor','compressor_revision':'c'*40}))
+    provenance=tmp_path/'provenance.json'
+    monkeypatch.setattr(sys,'argv',['worker','--tool','capacity','--assets',str(assets),'--provenance',str(provenance)])
+    worker.main()
+    assert model_calls[0]['revision']==common.REVISION
+    assert model_calls[0]['model_kwargs']['local_files_only'] is True
+    assert len(snapshot_calls)==2
+    assert all(options['local_files_only'] and options['allow_patterns'] for _,options in snapshot_calls)
+    assert json.loads(provenance.read_text())['status']=='complete'
