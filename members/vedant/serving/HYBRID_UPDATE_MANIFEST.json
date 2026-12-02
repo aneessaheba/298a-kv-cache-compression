@@ -210,7 +210,7 @@
     "harness/capacity.py": "9528ef4287bd1db241a476575d3a9311460c383b90dea40f018afe9c373e9729",
     "harness/serve.py": "6b285af16f4408496ee372154c24bfcaf22acb9d0397cb60dd251defd32fd3e3",
     "members/charvee/run_residualkv_timing.py": "c0cd1a35b214914a0137670a39d49c6831a2a281cbb5e28b70e3099e63a7bb21",
-    "members/vedant/serving/FINAL_SPRINT.md": "632e7655713b571b7b01e4502a9f335768599e0da974e5c314cc280b0cbe8f06",
+    "members/vedant/serving/FINAL_SPRINT.md": "b1495d6ebdb43029034033a4eada0e938b69c156fa67f8e335ba2bf6000d7064",
     "members/vedant/serving/FINAL_VALIDATION.json": "e4c5f48043dd0e7b18fd7dff8d306c8894d96d773eab8b1ad1a2e45b7e576c80",
     "members/vedant/serving/PR132_IMPORTS.json": "1959ddca4689738cc9d5210e2ff3fcf6b76058e496ce10acf960c1375b3b1a19",
     "members/vedant/serving/analyze.py": "5b96a23dfccf7d08624b07f3c68c289b01ebd79a089fffb878f96aaec55e8ae5",
@@ -224,10 +224,12 @@
     "members/vedant/serving/lab_run.sh": "7ec997c64a90cd0d95d785951697921148124114f339360fb9b7fb2992ae0bd3",
     "members/vedant/serving/package.py": "d7f83e6305b3621790ebd7f48bf493417d78fbcc5b660a306a7266d821206447",
     "members/vedant/serving/run.py": "6e767ff0b4babcffcafafd37dc8129bbc4b0566105bbfbb184d3d502f2dc47eb",
-    "members/vedant/serving/tests/test_final_sprint.py": "884cde67b7e6a35451c0f0edd8cf40c1802a95d011da25472c6f23d586363531",
+    "members/vedant/serving/tests/test_final_sprint.py": "4848f2090bc909d2cb6deb126950b99607925614e7a54296962346e64a2d7848",
     "members/vedant/serving/tests/test_serving_audit.py": "4942dddf8805bb1aefd03b1509dddb720f4a9a108de7285f3553ebd201d60874",
-    "members/vedant/serving/tools_worker.py": "cfb023ed47830a0654144e2646cc5f618e5e11c42bc0506b0564734f27a8b21c",
+    "members/vedant/serving/tools_worker.py": "3d5ed15bb22d2da164907fb318ed00abe8930548a63493c2376637e04e143df8",
     "members/vedant/serving/CACHEFIX_VALIDATION.json": "3789d726f1377400fbb84e72505d2bc0548718d94764de3a4a04c78e605a6119",
-    "members/vedant/serving/cachefix_test_results.xml": "2a88ec04d8b333b139cd8f326caaaaacaf9690ac84a2c25b0780ac8211cfce94"
+    "members/vedant/serving/cachefix_test_results.xml": "2a88ec04d8b333b139cd8f326caaaaacaf9690ac84a2c25b0780ac8211cfce94",
+    "members/vedant/serving/PIPELINE_FIX_VALIDATION.json": "8c6fa35980fb00b0609c3fc891060b9269e6e9010397211078150ec4ce661724",
+    "members/vedant/serving/pipelinefix_test_results.xml": "ec054acf0f93ee8ed5fa8ca8df0fc51b9f822b6ed2828045e2469abeb0d50b86"
   }
 }
