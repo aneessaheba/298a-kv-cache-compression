@@ -193,7 +193,28 @@ def test_tools_worker_pins_lazy_pipeline_and_snapshot_imports(monkeypatch,tmp_pa
     monkeypatch.setattr(sys,'argv',['worker','--tool','capacity','--assets',str(assets),'--provenance',str(provenance)])
     worker.main()
     assert model_calls[0]['revision']==common.REVISION
-    assert model_calls[0]['model_kwargs']['local_files_only'] is True
+    assert model_calls[0]['local_files_only'] is True
+    assert 'local_files_only' not in model_calls[0].get('model_kwargs',{})
     assert len(snapshot_calls)==2
     assert all(options['local_files_only'] and options['allow_patterns'] for _,options in snapshot_calls)
     assert json.loads(provenance.read_text())['status']=='complete'
+
+
+def test_real_transformers_pipeline_reaches_config_without_duplicate_hub_keywords(monkeypatch,tmp_path):
+    from tools_worker import pipeline_options
+    from transformers.pipelines import pipeline as real_pipeline
+    from transformers import AutoConfig
+    class ConfigReached(Exception):pass
+    captured={}
+    def config(path,**kwargs):
+        captured.update(kwargs)
+        raise ConfigReached()
+    # Stop at actual AutoConfig loading, after Transformers has assembled its
+    # Hub/model keyword dictionaries. Only filesystem/network access is stubbed.
+    monkeypatch.setitem(real_pipeline.__globals__,'cached_file',lambda *a,**kw:None)
+    monkeypatch.setattr(AutoConfig,'from_pretrained',config)
+    kwargs=pipeline_options({'model':common.MODEL,'config':str(tmp_path),
+                             'model_kwargs':{'local_files_only':True}})
+    with pytest.raises(ConfigReached):real_pipeline('kv-press-text-generation',**kwargs)
+    assert captured['local_files_only'] is True
+    assert captured['revision']==common.REVISION

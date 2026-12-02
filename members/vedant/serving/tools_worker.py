@@ -26,6 +26,18 @@ def snapshot_options(repo,assets,kwargs):
     return {**kwargs,'revision':revision,'local_files_only':True,'allow_patterns':patterns}
 
 
+def pipeline_options(kwargs):
+    if kwargs.get('model')!=MODEL:raise ValueError('Capacity tool requested a different model')
+    result={**kwargs,'revision':REVISION,'local_files_only':True}
+    # Transformers 5.2 adds this Hub argument itself. Passing it again via
+    # model_kwargs duplicates it at AutoConfig.from_pretrained.
+    model_kwargs=dict(result.get('model_kwargs',{}))
+    model_kwargs.pop('local_files_only',None)
+    if model_kwargs:result['model_kwargs']=model_kwargs
+    else:result.pop('model_kwargs',None)
+    return result
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--tool',choices=['capacity','residual'],required=True)
@@ -52,10 +64,7 @@ def main():
     def snapshot(repo,*a,**kw):
         return original_snapshot(repo,*a,**snapshot_options(repo,assets,kw))
     def pipeline(*a,**kw):
-        if kw.get('model')!=MODEL:raise ValueError('Capacity tool requested a different model')
-        kw['revision']=REVISION
-        kw['model_kwargs']={**kw.get('model_kwargs',{}),'local_files_only':True}
-        return original_pipeline(*a,**kw)
+        return original_pipeline(*a,**pipeline_options(kw))
     try:
         with ExitStack() as stack:
             stack.enter_context(patch.object(huggingface_hub,'snapshot_download',snapshot))
