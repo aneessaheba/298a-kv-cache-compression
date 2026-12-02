@@ -1,5 +1,7 @@
 # TurboQuant — Team 6 reference implementation
 
+**Next A/B/C acquisition prepared (GPU results pending):** [unpack-once equivalence/timing, measured occupancy, and ResidualKV timing](serving/FINAL_SPRINT.md). Uses the three exact tools authored in PR #132; original completed results below remain unchanged.
+
 **Requested hybrid extension completed:** [five configurations with a fresh full-cache anchor](results/serving_hybrids_2026-11-30/README.md), 500 rows × three repeats, all 15 jobs successful. Packed RDKV worked; TriAttention was not rerun.
 
 **November 30 serving study completed:** eight configurations, 100 shared documents each, three repeats, zero OOMs. See [verified serving measurements and charts](results/serving_2026-11-30/README.md). TurboQuant retains BF16 cache memory in this path; TriAttention calibration remains provisional.

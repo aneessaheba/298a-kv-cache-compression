@@ -110,6 +110,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data',type=Path,default=ROOT/'data/processed_longbench/processed_longbench_dev.jsonl')
     parser.add_argument('--suite',choices=SUITES,default='standard')
+    parser.add_argument('--reference-hybrids',type=Path)
+    parser.add_argument('--reference-standard',type=Path)
     parser.add_argument('--triattention-stats',type=Path,help='required only when the suite includes TriAttention')
     parser.add_argument('--stats-label',help='e.g. approved_train_split or provisional_old_stats')
     parser.add_argument('--output-dir',type=Path)
@@ -122,12 +124,14 @@ def main():
     methods=SUITES[args.suite]
     if 'triattention' in methods and (args.triattention_stats is None or not args.stats_label):
         parser.error('standard suite requires --triattention-stats and --stats-label')
-    if args.suite == 'hybrid' and args.triattention_stats is not None:
-        parser.error('hybrid suite does not run or depend on TriAttention calibration')
+    if args.suite in ('hybrid','hold') and args.triattention_stats is not None:
+        parser.error('this suite does not run or depend on TriAttention calibration')
     if args.optional_timeout_seconds < 1:
         parser.error('--optional-timeout-seconds must be positive')
     args.stats_label=args.stats_label or 'not_applicable_no_triattention'
-    args.output_dir=args.output_dir or ROOT/('results/vedant_serving_hybrids' if args.suite=='hybrid' else 'results/vedant_serving_lab')
+    args.output_dir=args.output_dir or ROOT/('results/vedant_serving_unpack_once' if args.suite=='hold' else ('results/vedant_serving_hybrids' if args.suite=='hybrid' else 'results/vedant_serving_lab'))
+    args.reference_hybrids=args.reference_hybrids or ROOT/'results/vedant_serving_hybrids'
+    args.reference_standard=args.reference_standard or ROOT/'results/vedant_serving_lab'
     args.output_dir=args.output_dir.resolve();args.output_dir.mkdir(parents=True,exist_ok=True)
     lock=(ROOT/'.vedant_serving.lock').open('a')
     try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -195,7 +199,18 @@ def main():
             invalid_output=True
         expected=2 if stage in ('smoke','profiles') else 100
         passed=result.returncode==0 and len(rows)==expected and all(r['status']=='ok' for r in rows)
-        status[f'{stage}/{method}']={'exit_code':result.returncode,'records':len(rows),'all_successful':passed,'updated_utc':utc(),'optional':bool(methods[method].get('optional')),'timed_out':timed_out,'invalid_output':invalid_output}
+        equivalence=None
+        if passed and args.suite=='hold' and stage=='smoke':
+            from checks import HOLD_REFERENCES, equivalent_smoke
+            reference_suite,reference_method=HOLD_REFERENCES[method]
+            reference_root=args.reference_hybrids if reference_suite=='hybrid' else args.reference_standard
+            try:
+                equivalence=equivalent_smoke(result_path,reference_root/'smoke'/(reference_method+'_timing.jsonl'))
+            except (ValueError,FileNotFoundError) as error:
+                passed=False
+                equivalence={'passed':False,'error':str(error)}
+            print('Prediction equivalence:',method,equivalence,flush=True)
+        status[f'{stage}/{method}']={'exit_code':result.returncode,'records':len(rows),'all_successful':passed,'updated_utc':utc(),'optional':bool(methods[method].get('optional')),'timed_out':timed_out,'invalid_output':invalid_output,'prediction_equivalence':equivalence}
         write_json(args.output_dir/'queue_status.json',{'state':'running','jobs':status})
         print(f'{utc()} END {stage}/{method}: {status[f"{stage}/{method}"]}',flush=True)
         return passed
@@ -206,6 +221,8 @@ def main():
             passed=execute(method,'smoke')
             if method=='full' and not passed:raise RuntimeError('Baseline smoke failed. See smoke/full.log; do not acquire invalid comparisons.')
             if passed:good.append(method)
+        if args.suite=='hold' and len(good)!=len(methods):
+            raise RuntimeError('Part A gate failed: all hold smokes must match earlier packed predictions. Full hold timing was not started.')
         if not args.smoke_only:
             timing_good=[]
             for method in good:

@@ -92,6 +92,8 @@ def answer(pipe, cache, question_ids, context_length, max_new_tokens):
         serve.sync(device)
         end = time.perf_counter()
         peak = cuda_memory(device)
+        # Inspect after stopping the clock but before crop releases the awake copy.
+        awake_bytes = storage_bytes([getattr(layer, '_awake', None) for layer in cache.layers])
     finally:
         serve.forget_answer(cache, lengths)
     count = len(generated)
@@ -99,6 +101,7 @@ def answer(pipe, cache, question_ids, context_length, max_new_tokens):
         'first_token_s': first - start, 'decode_s': end - first, 'new_tokens': count,
         'decoded_tokens_after_first': count - 1,
         'tokens_per_s': (count - 1) / (end - first) if count > 1 and end > first else None,
+        'unpacked_bytes_observed': awake_bytes,
         'decode_peak_allocated_bytes': peak['peak_allocated'], 'decode_peak_reserved_bytes': peak['peak_reserved']}
 
 
@@ -145,7 +148,7 @@ class OverheadProbe:
 
 @torch.inference_mode()
 def trial(pipe, press, context, question, answer_prefix, max_new_tokens, *, pack_bits=None,
-          memory_budget=None, probe=None):
+          memory_budget=None, probe=None, hold_unpacked=False):
     model, device = pipe.model, pipe.model.device
     encoded = serve.tokenize(pipe, context, [question], answer_prefix)
     requested = getattr(press, 'compression_ratio', None)
@@ -167,7 +170,7 @@ def trial(pipe, press, context, question, answer_prefix, max_new_tokens, *, pack
             probe.phase = 'pack'
         serve.sync(device)
         pack_start = time.perf_counter()
-        packed = serve.pack_cache(model, cache, pack_bits) if pack_bits else None
+        packed = serve.pack_cache(model, cache, pack_bits, hold_unpacked=hold_unpacked) if pack_bits else None
         serve.sync(device)
         packed_at = time.perf_counter()
         pack_s = packed_at - pack_start if pack_bits else 0.
@@ -182,11 +185,16 @@ def trial(pipe, press, context, question, answer_prefix, max_new_tokens, *, pack
         if probe:
             probe.phase = 'decode'
         prediction, timing = answer(pipe, cache, encoded['questions_ids'][0], context_length, max_new_tokens)
+        observed_unpacked = timing.pop('unpacked_bytes_observed')
         decode_memory = cuda_memory(device)
         peaks = [v for v in (prefill_memory['peak_allocated'], pack_memory['peak_allocated'],
                              decode_memory['peak_allocated']) if v is not None]
         peak = max(peaks) if peaks else None
         return {'prediction': prediction,
+            'hold_unpacked': hold_unpacked,
+            'unpacked_bytes': packed['unpacked_bytes'] if packed and hold_unpacked else 0,
+            'unpacked_bytes_observed': observed_unpacked,
+            'unpacked_cache_gb': packed['unpacked_bytes'] / 1e9 if packed and hold_unpacked else 0.,
             'effective_compression_ratio': getattr(press, 'compression_ratio', 0.),
             'requested_memory_budget': memory_budget,
             'timing': {**timing, 'prefill_s': prefilled - start, 'pack_s': pack_s,
@@ -216,7 +224,8 @@ def aggregate(trials):
     result['peak_gpu_bytes'] = max((t['peak_gpu_bytes'] for t in trials if t['peak_gpu_bytes'] is not None), default=None)
     # Memory/capacity uses maxima, not an optimistic median or the first repeat.
     result['repeat_memory'] = [{k: t[k] for k in ('document_resident_bytes', 'method_mask_bytes',
-                               'question_tokens', 'context_tokens', 'phase_memory', 'peak_gpu_bytes')} for t in trials]
-    for key in ('document_resident_bytes', 'method_mask_bytes'):
+                               'question_tokens', 'context_tokens', 'phase_memory', 'peak_gpu_bytes',
+                               'unpacked_bytes', 'unpacked_bytes_observed')} for t in trials]
+    for key in ('document_resident_bytes', 'method_mask_bytes', 'unpacked_bytes', 'unpacked_bytes_observed'):
         result[key] = max(t[key] for t in trials)
     return result

@@ -28,7 +28,15 @@ HYBRID_METHODS = {
     'rdkv_packed': {'press': 'rdkv', 'ratio': .9, 'rdkv_packed': True, 'optional': True},
 }
 ALL_METHODS = {**METHODS, **HYBRID_METHODS}
-SUITES = {'standard': METHODS, 'hybrid': HYBRID_METHODS}
+HOLD_METHODS = {
+    'full': {'press': 'none', 'ratio': 0.},
+    'kvzip_pack4_hold': {**HYBRID_METHODS['kvzip_pack4'], 'hold_unpacked': True},
+    'none_pack4_hold': {**HYBRID_METHODS['none_pack4'], 'hold_unpacked': True},
+    'snapkv_pack2_hold': {**HYBRID_METHODS['snapkv_pack2'], 'hold_unpacked': True},
+    'restorekv_pack4_hold': {**METHODS['restorekv_pack4'], 'hold_unpacked': True},
+}
+ALL_METHODS.update(HOLD_METHODS)
+SUITES = {'standard': METHODS, 'hybrid': HYBRID_METHODS, 'hold': HOLD_METHODS}
 
 
 def sha(path):
@@ -58,10 +66,11 @@ def read_rows(path):
 
 def source_hashes():
     paths = list((ROOT / 'harness').rglob('*.py'))
-    for member in ('anees', 'manjot', 'samruddhi', 'vedant'):
+    for member in ('anees', 'manjot', 'samruddhi', 'vedant', 'charvee'):
         paths += list((ROOT / 'members' / member).glob('*.py'))
     paths += list((ROOT / 'members/vedant/src/turboquant').rglob('*.py'))
     paths += list(Path(__file__).parent.glob('*.py'))
+    paths += list((ROOT / 'members/charvee/DeltaKV/src').rglob('*.py'))
     return {str(p.relative_to(ROOT)): sha(p) for p in sorted(set(paths))}
 
 

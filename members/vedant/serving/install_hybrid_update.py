@@ -11,6 +11,7 @@ from pathlib import Path
 
 REPO='vedantvartakwork/298a-kv-cache-compression'
 PREFIX='members/vedant/serving/'
+SHARED_UPDATES={'harness/serve.py','harness/capacity.py','members/charvee/run_residualkv_timing.py'}
 
 
 def digest(content):
@@ -18,7 +19,7 @@ def digest(content):
 
 
 def safe_target(root,name):
-    if not name.startswith(PREFIX) or '..' in Path(name).parts:
+    if (not name.startswith(PREFIX) and name not in SHARED_UPDATES) or '..' in Path(name).parts:
         raise ValueError('Update contains an unexpected path')
     target=(root/name).resolve()
     if root.resolve() not in target.parents:
@@ -30,7 +31,9 @@ def validate_base(root,manifest):
     for name,expected in manifest['base_sources'].items():
         if '..' in Path(name).parts or Path(name).is_absolute():
             raise ValueError('Invalid base source path')
-        if digest((root/name).read_bytes())!=expected:
+        actual=digest((root/name).read_bytes())
+        approved=manifest.get('files',{}).get(name) if name in SHARED_UPDATES else None
+        if actual!=expected and actual!=approved:
             raise ValueError(f'Shared acquisition code changed: {name}. Stop rather than mixing implementations.')
 
 
@@ -42,6 +45,9 @@ def main():
     if not re.fullmatch('[0-9a-f]{40}',args.revision):
         parser.error('Use the full pinned 40-character commit SHA')
     root=args.root.resolve()
+    final_lock=(root/'.vedant_final_sprint.lock').open('a')
+    try:fcntl.flock(final_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:raise SystemExit('Final sprint still running; do not update benchmark code.')
     lock=(root/'.vedant_serving.lock').open('a')
     try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError:raise SystemExit('Serving queue still running; do not update active benchmark code.')
@@ -69,9 +75,9 @@ def main():
         for index,name in enumerate(incoming):
             target=safe_target(root,name);target.parent.mkdir(parents=True,exist_ok=True)
             (staged/str(index)).replace(target)
-    print('PASS: verified serving-only update installed; old runner backed up at',backup)
+    print('PASS: verified update installed, including only the three approved PR #132 shared files; backup:',backup)
     print('Previous experiment results, data, packages, model cache and calibration files were not modified.')
-    print('Next: run the offline tests, then launch --suite hybrid into its NEW output directory.')
+    print('Next: run the offline tests, then final_sprint.py --prepare-only and --check-only. Do not rerun the completed hybrid queue.')
 
 
 if __name__=='__main__':main()

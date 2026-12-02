@@ -102,6 +102,10 @@ def summarize(folder, expected_ids, *, expected_repeats=3, samples=2000, methods
                 record[key] = mean(values) if values else None
             record['resident_document_gb'] = mean(r['document_resident_bytes'] for r in rows)/1e9
             record['resident_share'] = mean(r['document_resident_bytes']/r['full_document_bytes'] for r in rows)
+            if any('unpacked_cache_gb' in r for r in rows):
+                record['unpacked_cache_gb'] = mean(r.get('unpacked_bytes',0) for r in rows)/1e9
+                record['unpacked_cache_gb_observed'] = mean(r.get('unpacked_bytes_observed',0) for r in rows)/1e9
+                record['document_cache_during_answer_gb'] = record['resident_document_gb'] + record['unpacked_cache_gb']
             forecasts=[r['codec_size_forecast_bytes'] for r in rows if r.get('codec_size_forecast_bytes') is not None]
             record['codec_forecast_gb'] = mean(forecasts)/1e9 if forecasts else None
             record['prefill_overhead_vs_full'] = paired_difference(rows,baseline,'prefill_s',samples=samples)
@@ -127,6 +131,8 @@ def emit(report, output):
     write_json(output/'serving_analysis.json',report)
     fields=['method','records','successes','oom','prefill_s','pack_s','ttft_s','tokens_per_s',
             'resident_document_gb','resident_share','codec_forecast_gb','peak_gpu_gb']
+    if any('unpacked_cache_gb' in r for r in report['table']):
+        fields += ['unpacked_cache_gb','unpacked_cache_gb_observed','document_cache_during_answer_gb']
     with (output/'serving_table.csv').open('w',newline='') as h:
         writer=csv.DictWriter(h,fieldnames=fields,extrasaction='ignore');writer.writeheader();writer.writerows(report['table'])
     def fmt(value):return 'pending' if value is None else f'{value:.3f}'

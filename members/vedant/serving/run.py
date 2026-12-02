@@ -119,10 +119,12 @@ def main():
                 if tokenizer.chat_template is None:
                     question, prefix = longbench.split_answer_cue(question)
                 options = {key: config.get(key) for key in ('pack_bits','memory_budget')}
+                options['hold_unpacked'] = config.get('hold_unpacked', False)
                 started = time.perf_counter()
                 row = {'record_id': record['record_id'], 'task': record['task'], 'press': config['press'],
                     'method': args.method, 'compression_ratio': config['ratio'], 'pack_bits': config.get('pack_bits'),
                     'memory_budget': config.get('memory_budget'), 'rdkv_packed': config.get('rdkv_packed', False),
+                    'hold_unpacked': config.get('hold_unpacked', False),
                     'run_fingerprint': run_id, 'protocol': PROTOCOL, 'dtype': 'bfloat16',
                     'score_scale': '0-1', 'model_revision': args.revision, 'session_id': session['session_id'],
                     'gpu': session['gpu_name'], 'gpu_uuid': session['gpu_uuid'], 'timestamp_utc': utc(),

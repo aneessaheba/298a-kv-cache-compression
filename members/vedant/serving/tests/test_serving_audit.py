@@ -348,7 +348,7 @@ def test_update_rejects_unexpected_paths_and_changed_shared_code(tmp_path):
     with pytest.raises(ValueError,match='unexpected path'):
         update.safe_target(tmp_path,'members/vedant/serving/../../outside')
     with pytest.raises(ValueError,match='unexpected path'):
-        update.safe_target(tmp_path,'harness/serve.py')
+        update.safe_target(tmp_path,'harness/longbench.py')
     f=tmp_path/'harness/serve.py';f.parent.mkdir();f.write_bytes(b'changed')
     with pytest.raises(ValueError,match='Shared acquisition code changed'):
         update.validate_base(tmp_path,{'base_sources':{'harness/serve.py':update.digest(b'old')}})
