@@ -35,3 +35,7 @@ htmlcov/
 # Version the verified November 30 serving study and reviewer evidence.
 !results/serving_2026-11-30/
 !results/serving_2026-11-30/**
+
+# Verified fresh-anchor hybrid timing session.
+!results/serving_hybrids_2026-11-30/
+!results/serving_hybrids_2026-11-30/**

@@ -1,4 +1,6 @@
-# Requested hybrid timing extension — GPU acquisition pending
+# Requested hybrid timing extension — acquisition complete
+
+**Completed:** [verified results and evidence](../results/serving_hybrids_2026-11-30/README.md). All 15 jobs passed, including packed RDKV; the archive independently verifies. The commands below document reproduction, not a request to rerun.
 
 Same frozen 100 IDs, BF16 model and scorer, one excluded warm-up and three repeats per document. This is a **new session** with its own full-cache anchor; earlier timing results remain unchanged. Never pool the two sessions' absolute latency into one paired table.
 
@@ -38,7 +40,7 @@ tail -f serving_hybrids.log
 
 The default output is `results/vedant_serving_hybrids`, not the earlier output. It runs short smokes, the successful configurations' full 100-record measurements, separate diagnostic profiles, analysis, and return archiving. The first full 100-record acquisition is `full`. Do not change code/settings after starting this session. A genuinely interrupted same-session resume needs the explicit `--resume-session` flag; changed hardware/time reservation/settings require a fresh output directory and fresh anchor.
 
-Watch per-method progress in `results/vedant_serving_hybrids/timing/<method>.log`. A quiet queue log between START/END lines is normal. After completion, return **both** `results/vedant_serving_hybrids_RETURN.tgz` and `serving_hybrids.log`. Optional RDKV skip/failure must be reported to the team, not silently relabelled as a pass. Results will be verified and added to PR #127; there are no new GPU rows yet.
+Watch per-method progress in `results/vedant_serving_hybrids/timing/<method>.log`. A quiet queue log between START/END lines is normal. After completion, return **both** `results/vedant_serving_hybrids_RETURN.tgz` and `serving_hybrids.log`. Optional RDKV skip/failure must be reported to the team, not silently relabelled as a pass. The returned results have now been independently verified: 500 main rows, 1,500 measured trials, zero OOMs, and identical regenerated analysis. They are being added to the same PR #127 for review; no merge is performed.
 
 To regenerate just this suite's analysis locally:
 
