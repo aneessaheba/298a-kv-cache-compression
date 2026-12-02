@@ -87,3 +87,9 @@ Return **both**:
 - `serving_final_sprint.log`
 
 The return archive includes A, the B JSON outputs, checks/status/errors, C's default-location results, exact imported PR #132 sources and the owned serving code. It excludes cached model weights and authentication files. `all_commands_successful` describes command exits; final record/score review is still required, particularly C OOM/empty rows and B full-occupancy answer status. Independent failures are explicit and their logs remain available to send to the method owner. The existing PR stays unmerged; new numbers will only be added after the returned evidence is checked. No new GPU numbers have been produced locally.
+
+## B/C cache-wrapper correction
+
+The first GPU pre-departure check passed A, but B/C failed before model loading. Transformers' lazy `from transformers import pipeline` bypassed a root-module-only patch, and `snapshot_download(local_files_only=True)` requested the entire repository despite preparation intentionally downloading selected model files. The correction patches both public pipeline entry points after kvpress registration and passes the exact prepared file patterns for the base model/compressor. It does not change model weights, methods, prompts or timing equations. Both failures are covered by regression tests; 154 local tests pass. B/C still require successful GPU checks.
+
+Preserve the failed check directory. After applying the correction, create `results/vedant_final_sprint_cachefix` and copy the already prepared `assets.json` from `results/vedant_final_sprint`. Run `--check-only --output-dir results/vedant_final_sprint_cachefix`; this repeats the short A smoke check under the new source fingerprint and retries B/C. No completed 100-record run is repeated. Use that exact same output directory for the subsequent `--run`; its return archive is `results/vedant_final_sprint_cachefix_RETURN.tgz`. Do not edit or relabel the old session manifests.
