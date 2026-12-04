@@ -2,6 +2,8 @@
 
 **Latest follow-up:** [A unpack-once and C ResidualKV results verified; B capacity blocked](../results/serving_followup_2026-12-01_02/README.md). A adds 500 timing rows with all raw repeats; C adds 100 separately acquired timing rows. The requested measured-capacity experiment remains unresolved.
 
+**B-only retry prepared:** [explicit 90% allocator-budget protocol](CAPACITY_RETRY.md). This preserves A/C, leaves the shared capacity algorithm unchanged and first tests controlled OOM/recovery on the GPU. No retry capacity results are claimed yet.
+
 **Requested extension completed:** [verified fresh-anchor hybrid results](../results/serving_hybrids_2026-11-30/README.md). All five acquisitions and all 15 jobs passed; TriAttention was not rerun. [Reproduction commands](HYBRIDS.md).
 
 The November 30 RTX 5090 acquisition is complete: see [verified results and review findings](../results/serving_2026-11-30/README.md). This folder preserves the runner and original preparation protocol for all eight requested configurations. The supplied image initially lacked dependencies; user-authorized container-only installation kept Torch/CUDA pinned, and all 120 tests passed on the lab runtime. The installation permission and exact experiment are documented with the results. Use this folder's audited runner for this acquisition; the shared harness and method implementations are unchanged.
