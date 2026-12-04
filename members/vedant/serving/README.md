@@ -1,5 +1,7 @@
 # Vedant — serving measurements (professor point 3)
 
+**Latest follow-up:** [A unpack-once and C ResidualKV results verified; B capacity blocked](../results/serving_followup_2026-12-01_02/README.md). A adds 500 timing rows with all raw repeats; C adds 100 separately acquired timing rows. The requested measured-capacity experiment remains unresolved.
+
 **Requested extension completed:** [verified fresh-anchor hybrid results](../results/serving_hybrids_2026-11-30/README.md). All five acquisitions and all 15 jobs passed; TriAttention was not rerun. [Reproduction commands](HYBRIDS.md).
 
 The November 30 RTX 5090 acquisition is complete: see [verified results and review findings](../results/serving_2026-11-30/README.md). This folder preserves the runner and original preparation protocol for all eight requested configurations. The supplied image initially lacked dependencies; user-authorized container-only installation kept Torch/CUDA pinned, and all 120 tests passed on the lab runtime. The installation permission and exact experiment are documented with the results. Use this folder's audited runner for this acquisition; the shared harness and method implementations are unchanged.
@@ -106,4 +108,4 @@ The recorded RTX 5090 acquisition and independent result audit are complete; see
 
 ## Current status
 
-All eight smoke, timing and profile jobs completed successfully on November 30. The record data and actual review findings are linked above. No acquisition remains for the seven non-provisional configurations. TriAttention needs approval of the measured calibration or a clearly labelled replacement run. This serving study does not establish the separate task/budget-adaptive objective. The original runbook below its introductory status is retained as preparation guidance, not a statement that the recorded measurements are still pending.
+The original eight-configuration and five-configuration hybrid sessions are verified. The follow-up A unpack-once suite and separate C ResidualKV acquisition are now verified too; B measured capacity remains blocked by repeated CUDA driver errors and has no valid result. TriAttention's older provisional calibration remains labelled; the team explicitly requested no timing rerun. This serving work does not establish the separate task/budget-adaptive objective. Historical runbooks and queue failures are preserved as evidence.
