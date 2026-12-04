@@ -50,6 +50,17 @@ def capacity_memory_policy(fraction):
             'scope':'measured cache occupancy under an explicit process allocator limit; not unrestricted physical GPU maximum'}
 
 
+def prepare_capacity_press(press, model):
+    from kvpress import RestoreKVPress
+    if isinstance(press, RestoreKVPress):
+        device = model.device
+        press.post_init_from_model(model)
+        # Match the audited A runner: PEFT may insert CPU adapter parameters.
+        # Do this before capacity.py captures model_bytes, not on each cache.
+        model.to(device)
+    return press
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--tool',choices=['capacity','residual'],required=True)
@@ -79,10 +90,19 @@ def main():
     original_snapshot=huggingface_hub.snapshot_download
     original_pipeline=transformers_pipelines.pipeline
     original_tokenizer=transformers.AutoTokenizer.from_pretrained
+    sys.path.insert(0,str(ROOT/'harness'))
+    import run_longbench
+    original_make_press=run_longbench.make_press
+    loaded_pipeline={}
     def snapshot(repo,*a,**kw):
         return original_snapshot(repo,*a,**snapshot_options(repo,assets,kw))
     def pipeline(*a,**kw):
-        return original_pipeline(*a,**pipeline_options(kw))
+        value=original_pipeline(*a,**pipeline_options(kw))
+        loaded_pipeline['value']=value
+        return value
+    def make_press(*a,**kw):
+        press=original_make_press(*a,**kw)
+        return prepare_capacity_press(press,loaded_pipeline['value'].model)
     def tokenizer(name,*a,**kw):
         # KVzip reloads its tokenizer by model.config.name_or_path inside its
         # context manager. Bind that nested load just as the timing runner does.
@@ -97,6 +117,8 @@ def main():
             # through this submodule, bypassing a root-only patch.
             stack.enter_context(patch.object(transformers_pipelines,'pipeline',pipeline))
             stack.enter_context(patch.object(transformers.AutoTokenizer,'from_pretrained',tokenizer))
+            if args.tool=='capacity':
+                stack.enter_context(patch.object(run_longbench,'make_press',make_press))
             stack.enter_context(patch.object(sys,'argv',[str(target),*rest]))
             sys.path.insert(0,str(ROOT/'harness'));sys.path.insert(0,str(ROOT/'members/charvee'))
             runpy.run_path(str(target),run_name='__main__')

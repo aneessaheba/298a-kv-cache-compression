@@ -3,18 +3,21 @@ import argparse
 import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
 import time
 from pathlib import Path
 
-from common import ROOT, write_json
+from common import ROOT, fingerprint, sha, write_json
 from final_sprint import capacity_configs
 from checks import capacity_first
 import lab
 
 HERE = Path(__file__).resolve().parent
+REUSABLE_SOURCES = '09888f970d40b124287c724988e6753e2053fe48db58591a4d91459be7d39cbb'
+REUSABLE_CASES = ('full_8192', 'snapkv_8192', 'kvzip_8192', 'kvzip_pack4_8192')
 
 
 def environment():
@@ -49,6 +52,70 @@ def validate(folder, name):
             'raw_result':paths[0].name}
 
 
+def reuse_completed(previous, out, identity):
+    """Carry four unaffected cases across this specific RestoreKV-only correction.
+
+    Original result/provenance bytes and fingerprints are never relabelled.
+    Unknown sources, policies, hardware or method cases are rejected.
+    """
+    previous = Path(previous).resolve()
+    old = json.loads((previous / 'session.json').read_text())
+    old_sources = old['preflight']['sources']
+    new_sources = identity['preflight']['sources']
+    if fingerprint(old_sources) != REUSABLE_SOURCES:
+        raise ValueError('Only the recorded c8fa442 acquisition may be carried forward')
+    allowed = {'members/vedant/serving/tools_worker.py', 'members/vedant/serving/capacity_retry.py'}
+    if old_sources.keys() != new_sources.keys() or any(old_sources[n] != new_sources[n] for n in old_sources if n not in allowed):
+        raise ValueError('Unexpected inference/source change; refusing reuse')
+    def comparable(value):
+        return {**value, 'preflight':{k:v for k,v in value['preflight'].items() if k != 'sources'}}
+    if comparable(old) != comparable(identity):
+        raise ValueError('GPU/runtime/assets/dataset/allocator policy changed; refusing reuse')
+    old_jobs = json.loads((previous / 'jobs.json').read_text())
+    commands = dict(capacity_configs())
+    pending = []
+    for name in REUSABLE_CASES:
+        job = old_jobs[name]
+        if job.get('passed') is not True:
+            raise ValueError('An imported case did not pass')
+        details = validate(previous / name, name)
+        cp = previous / (name + '.provenance.json')
+        provenance = json.loads(cp.read_text())
+        command = provenance['command']
+        if provenance['status'] != 'complete' or provenance['sources'] != old_sources or provenance['assets'] != old['assets']:
+            raise ValueError('Prior provenance differs from its source/session identity')
+        if provenance['gpu']['gpu_uuid'] != old['preflight']['gpu_uuid'] or job['post_job_gpu_test']['gpu_uuid'] != old['preflight']['gpu_uuid']:
+            raise ValueError('Prior GPU identity differs')
+        if provenance['memory_policy']['allocator_fraction'] != identity['memory_fraction']:
+            raise ValueError('Prior allocator budget differs')
+        if command[1:-2] != commands[name] or command[-2] != '--output-dir':
+            raise ValueError('Prior method command differs')
+        if job['sessions'] != details['sessions']:
+            raise ValueError('Prior job count differs from raw JSON')
+        pending.append((name, job, details, cp))
+    # Validate every input before copying anything. The previous directory stays intact.
+    jobs, hashes = {}, {}
+    for name, job, details, cp in pending:
+        shutil.copytree(previous / name, out / name)
+        shutil.copy2(cp, out / cp.name)
+        log = previous / (name + '.log')
+        if log.exists():
+            shutil.copy2(log, out / log.name)
+        raw = out / name / details['raw_result']
+        hashes[name] = {'result_sha256':sha(raw), 'provenance_sha256':sha(out / cp.name)}
+        jobs[name] = {**job, 'reused_without_remeasurement':True,
+                      'acquisition_source_commit':'c8fa44218347c6751331564f1b9d87a586508b00'}
+    shutil.copy2(previous / 'session.json', out / 'prior_session.json')
+    shutil.copy2(previous / 'jobs.json', out / 'prior_jobs.json')
+    archive = previous.parent / (previous.name + '_RETURN.tgz')
+    if archive.is_file():
+        shutil.copy2(archive, out / 'prior_attempt_RETURN.tgz')
+    write_json(out / 'reuse_receipt.json', {'prior_directory':str(previous), 'source_fingerprint':REUSABLE_SOURCES,
+               'cases':hashes, 'original_provenance_preserved':True,
+               'scope':'Only four non-RestoreKV cases reused; RestoreKV device initialization is the sole inference change.'})
+    return jobs
+
+
 def collect(out):
     archive = out.parent / (out.name + '_RETURN.tgz')
     with tarfile.open(archive, 'w:gz') as tar:
@@ -80,6 +147,7 @@ def main():
     p.add_argument('--memory-fraction', type=float, default=.9)
     p.add_argument('--output-dir', type=Path, default=ROOT / 'results/vedant_capacity_retry_90pct')
     p.add_argument('--assets', type=Path, default=ROOT / 'results/vedant_final_sprint_v3/assets.json')
+    p.add_argument('--reuse-completed-from', type=Path)
     args = p.parse_args()
     if not 0 < args.memory_fraction < 1:
         p.error('Use a fraction strictly between 0 and 1')
@@ -99,6 +167,12 @@ def main():
     write_json(path, identity)
     jobs_path = out / 'jobs.json'
     jobs = json.loads(jobs_path.read_text()) if jobs_path.exists() else {}
+    if args.reuse_completed_from:
+        if not args.check_only or jobs or (out / 'reuse_receipt.json').exists():
+            raise ValueError('Reuse only into a fresh directory during --check-only')
+        jobs = reuse_completed(args.reuse_completed_from, out, identity)
+        write_json(jobs_path, jobs)
+        print('Preserved four verified non-RestoreKV cases with original provenance.', flush=True)
     cases = capacity_configs()[:1] if args.check_only else capacity_configs()[1:]
     if args.run:
         checked = json.loads((out / 'check.json').read_text())
