@@ -10,6 +10,22 @@ The first budgeted GPU attempt reported full-cache 8K capacity of 12 and SnapKV 
 
 Preserve `results/vedant_capacity_retry_90pct` and its failed evidence. After installing this correction, use a fresh `results/vedant_capacity_retry_tokenizerfix` output directory for the first check and subsequent run. Source fingerprints differ, so the two short successful capacity cases are reacquired rather than copying their manifests into a new source identity. A/C are not rerun. The new final return archive is `results/vedant_capacity_retry_tokenizerfix_RETURN.tgz`.
 
+### RestoreKV device preparation and preservation of four completed cases
+
+The tokenizer-corrected run then reported four successful 8K cases: full=12, SnapKV=121, native KVzip=8 (authored answer skip), packed KVzip=100. RestoreKV failed during its learned-token pass because newly loaded PEFT parameters remained on CPU. The wrapper now performs the same explicit RestoreKV initialization and `model.to(original_device)` as the A timing runner, before the original capacity script captures `model_bytes`. This includes adapter allocation in the model measurement and places all adapter parameters on the intended device. Other presses do not receive that extra preparation.
+
+The latest upstream main and PR #132 were inspected first; see [upstream findings](CAPACITY_UPSTREAM_REVIEW.md). No upstream RestoreKV device fix was present. The original shared capacity algorithm and the 90% allocator/OOM policy are unchanged.
+
+This specific continuation can preserve the four non-RestoreKV cases instead of reacquiring them. Into a new output directory only, `--reuse-completed-from` verifies the exact prior `c8fa442` source-map fingerprint, permits only the two owned wrapper/controller source changes, compares GPU/runtime/assets/data/allocator identities, checks each original raw result and completed job provenance, and copies the bytes unchanged. Original per-case source identities are retained; they are never rewritten to the new source. RestoreKV or failed/censored cases cannot be imported. A receipt and original session/jobs are retained, along with the prior return archive when present. This is a documented mixed-source continuation for an unrelated method's preparation correction, not a claim that all ten methods used identical wrapper bytes.
+
+```bash
+python members/vedant/serving/capacity_retry.py --check-only \
+  --output-dir results/vedant_capacity_restorefix \
+  --reuse-completed-from results/vedant_capacity_retry_tokenizerfix
+```
+
+The importer must print that four cases were preserved. It checks the existing full-cache result; current preflight also performs fresh-process BF16 GPU computation. Then run `--run --output-dir results/vedant_capacity_restorefix` to execute only the six missing settings: packed RestoreKV at 8K, followed by the five 16K cases. No A/C or completed capacity setting is rerun. Return `results/vedant_capacity_restorefix_RETURN.tgz` and the new queue log; verify all new GPU results before reporting B complete.
+
 PyTorch documents that allocations exceeding this process budget raise allocator OOM. This is a proposed workaround for the lab environment, not a GPU-tested fix yet: driver errors still propagate and stop the queue. A driver failure is never reclassified as OOM. Sources: https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.set_per_process_memory_fraction.html and https://docs.pytorch.org/docs/stable/notes/cuda.html .
 
 ## Meaning of the result

@@ -137,3 +137,80 @@ def test_check_then_remaining_nine_serial_and_stop_on_driver_failure(monkeypatch
         status = json.loads((out / 'queue_status.json').read_text())
         assert status['all_jobs_successful'] and len(status['jobs']) == 10
     assert len(collected) == 2
+
+
+def test_restore_adapter_placed_on_original_device_after_loading():
+    from tools_worker import prepare_capacity_press
+    from kvpress import RestoreKVPress
+    events = []
+    class Press(RestoreKVPress):
+        def post_init_from_model(self, model):
+            events.append('load adapter')
+            model.adapter_device = 'cpu'
+    class Model:
+        device = 'cuda:0'
+        def to(self, device):
+            events.append(('move', device))
+            self.adapter_device = device
+            return self
+    model, press = Model(), Press()
+    assert prepare_capacity_press(press, model) is press
+    assert model.adapter_device == 'cuda:0'
+    assert events == ['load adapter', ('move', 'cuda:0')]
+    assert prepare_capacity_press(None, model) is None
+    assert len(events) == 2
+
+
+def prior_cases(tmp_path, monkeypatch):
+    previous, out = tmp_path / 'previous', tmp_path / 'continued'
+    previous.mkdir();out.mkdir()
+    sources = {'members/vedant/serving/tools_worker.py':'old worker',
+               'members/vedant/serving/capacity_retry.py':'old controller', 'harness/capacity.py':'unchanged'}
+    monkeypatch.setattr(retry, 'REUSABLE_SOURCES', retry.fingerprint(sources))
+    old = {'preflight':{'sources':sources,'gpu_uuid':'fixture'},'memory_fraction':.9,
+           'assets':{'model_revision':'pinned'},'allocator':'native','scope':'test'}
+    new = json.loads(json.dumps(old))
+    new['preflight']['sources'].update({'members/vedant/serving/tools_worker.py':'new worker',
+                                      'members/vedant/serving/capacity_retry.py':'new controller'})
+    (previous / 'session.json').write_text(json.dumps(old))
+    jobs = {'restorekv_pack4_8192':{'passed':False,'error':'CPU adapter'}}
+    for name, arguments in retry.capacity_configs()[:4]:
+        folder = previous / name;folder.mkdir()
+        result = {'press':'none' if name.startswith('full') else 'other','pack_bits':None,
+                  'sessions_that_fit':12,'document_tokens':8192,
+                  'stopped_by':'out of memory while building the next session',
+                  'answer_at_full_occupancy':{'ok':True,'answer':'A science document.'}}
+        (folder / 'result.json').write_text(json.dumps(result))
+        cp = {'status':'complete','sources':sources,'assets':old['assets'],
+              'gpu':{'gpu_uuid':'fixture'},'memory_policy':{'allocator_fraction':.9},
+              'command':['/app/harness/capacity.py',*arguments,'--output-dir',str(folder)]}
+        (previous / (name + '.provenance.json')).write_text(json.dumps(cp))
+        jobs[name] = {'passed':True,'sessions':12,'post_job_gpu_test':{'gpu_uuid':'fixture'}}
+    (previous / 'jobs.json').write_text(json.dumps(jobs))
+    return previous, out, new
+
+
+def test_reuse_four_cases_preserves_provenance_and_skips_failed_restore(tmp_path, monkeypatch):
+    previous, out, identity = prior_cases(tmp_path, monkeypatch)
+    jobs = retry.reuse_completed(previous, out, identity)
+    assert set(jobs) == set(retry.REUSABLE_CASES)
+    for name in jobs:
+        assert (previous / name / 'result.json').read_bytes() == (out / name / 'result.json').read_bytes()
+        assert (previous / (name + '.provenance.json')).read_bytes() == (out / (name + '.provenance.json')).read_bytes()
+        assert jobs[name]['reused_without_remeasurement']
+    assert not (out / 'restorekv_pack4_8192').exists()
+    assert json.loads((out / 'prior_jobs.json').read_text())['restorekv_pack4_8192']['passed'] is False
+
+
+@pytest.mark.parametrize('change', ['policy','gpu','method_source','failed_provenance','unknown_sources'])
+def test_reuse_rejects_changed_identity_or_failed_evidence_before_copy(tmp_path, monkeypatch, change):
+    previous, out, identity = prior_cases(tmp_path, monkeypatch)
+    if change == 'policy':identity['memory_fraction'] = .85
+    if change == 'gpu':identity['preflight']['gpu_uuid'] = 'different'
+    if change == 'method_source':identity['preflight']['sources']['harness/capacity.py'] = 'different'
+    if change == 'unknown_sources':monkeypatch.setattr(retry, 'REUSABLE_SOURCES', 'unknown')
+    if change == 'failed_provenance':
+        p = previous / 'kvzip_pack4_8192.provenance.json'
+        cp = json.loads(p.read_text());cp['status'] = 'failed';p.write_text(json.dumps(cp))
+    with pytest.raises(ValueError):retry.reuse_completed(previous, out, identity)
+    assert not list(out.iterdir())

@@ -244,3 +244,33 @@ def test_worker_pins_tokenizer_inside_real_kvzip_context(monkeypatch,tmp_path):
     monkeypatch.setattr(sys,'argv',['worker','--tool','capacity','--assets',str(assets),'--provenance',str(tmp_path/'provenance.json')])
     worker.main()
     assert calls==[(common.MODEL,{'revision':common.REVISION,'local_files_only':True})]
+
+
+def test_capacity_worker_prepares_restore_adapter_before_returning_press(monkeypatch,tmp_path):
+    import tools_worker as worker
+    import transformers.pipelines as pipelines
+    import run_longbench,lab
+    from kvpress import RestoreKVPress
+    events=[]
+    class Model:
+        device='cuda:0'
+        adapter_device='cpu'
+        def to(self,device):
+            events.append(('move',device));self.adapter_device=device;return self
+    model=Model()
+    def load(self,m):events.append('load adapter');m.adapter_device='cpu'
+    monkeypatch.setattr(RestoreKVPress,'post_init_from_model',load)
+    monkeypatch.setattr(pipelines,'pipeline',lambda *a,**kw:SimpleNamespace(model=model))
+    monkeypatch.setattr(run_longbench,'make_press',lambda *a,**kw:RestoreKVPress())
+    monkeypatch.setattr(lab,'gpu_info',lambda:{'gpu_name':'fixture','gpu_uuid':'fixture'})
+    def script(*a,**kw):
+        from transformers import pipeline
+        from run_longbench import make_press
+        pipe=pipeline('kv-press-text-generation',model=common.MODEL,device='cuda')
+        make_press('restorekv',.9)
+        assert pipe.model.adapter_device=='cuda:0'
+        assert events==['load adapter',('move','cuda:0')]
+    monkeypatch.setattr(worker.runpy,'run_path',script)
+    assets=tmp_path/'assets.json';assets.write_text(json.dumps({'model_revision':common.REVISION}))
+    monkeypatch.setattr(sys,'argv',['worker','--tool','capacity','--assets',str(assets),'--provenance',str(tmp_path/'provenance.json')])
+    worker.main()
