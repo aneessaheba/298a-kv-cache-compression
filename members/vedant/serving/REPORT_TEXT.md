@@ -1,3 +1,13 @@
+## Latest follow-up for the point 3 report
+
+The unpack-once experiment completed all five configurations on the same 100 frozen records with three measured repeats each and a fresh full-cache anchor. All 500 answers match the corresponding prior packed/full runs. Whole-document 4-bit hold decoded at 41.39 tokens/s versus 41.43 for the fresh anchor; KVzip and RestoreKV hold reached 29.02 and 28.02 tokens/s. Active memory includes the unpacked BF16 copy: roughly 10% steady packed document storage grows to about 1.65 GB during answering, versus 1.50 GB for full cache. ResidualKV was acquired separately on the same GPU: 100 records, three repeats, zero OOMs, mean TTFT 7.85 s and decode rate 26.53 tokens/s. Its token-by-token question processing and separate session limit direct timing comparisons. The measured-capacity probe repeatedly failed with a CUDA driver error; no measured users-per-GPU result is claimed.
+
+[Verified tables, evidence and limitations](../results/serving_followup_2026-12-01_02/README.md). These are record-weighted timing-subset results, not a replacement for the 800-record quality benchmark.
+
+---
+
+Historical original-study report text follows.
+
 # Serving study — completed acquisition report section
 
 We evaluated eight serving configurations on the frozen 100-record LongBench timing subset using Llama-3.1-8B-Instruct, BF16 and one reserved RTX 5090 session. Each configuration performed one excluded warm-up and three measured repeats per document. All 800 method/document records completed without OOM, and all 800 prediction scores independently matched the canonical scorer. We report means of per-document median phase timings; these measurements exclude loading, tokenization and network latency.

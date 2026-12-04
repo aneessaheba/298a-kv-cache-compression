@@ -1,4 +1,8 @@
-# A/B/C GPU work — prepared, measurements pending
+# A/B/C GPU work — A and C verified; B blocked
+
+**Current status (December 3):** A and the separate C acquisition have returned and passed independent evidence verification. B repeatedly failed with a CUDA driver error and produced no measured capacity result. See [verified results, raw evidence and remaining work](../results/serving_followup_2026-12-01_02/README.md). Do not rerun the completed A/C acquisitions or interpret the historical commands below as outstanding work. Earlier failed check statuses remain preserved; C subsequently completed through its independent runner.
+
+The remainder is the historical acquisition runbook.
 
 This extension implements the team's request for the Dec 4 point-3 report. It imports **only** these three files, byte-for-byte, from PR #132 commit `ee1dd534897c34cf2e2236513b56ba856b1a5d2c`:
 

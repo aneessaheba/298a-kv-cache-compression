@@ -39,3 +39,7 @@ htmlcov/
 # Verified fresh-anchor hybrid timing session.
 !results/serving_hybrids_2026-11-30/
 !results/serving_hybrids_2026-11-30/**
+
+# Verified unpack-once and ResidualKV follow-up; preserve the capacity failure.
+!results/serving_followup_2026-12-01_02/
+!results/serving_followup_2026-12-01_02/**
