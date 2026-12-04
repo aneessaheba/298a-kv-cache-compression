@@ -1,5 +1,7 @@
 # B-only retry: explicit GPU allocator budget
 
+**Completed and independently verified:** [all ten measured results and limitations](../results/serving_capacity_2026-12-03/README.md). This runbook and intermediate fixes are retained as historical reproduction guidance. No successful acquisition needs rerunning.
+
 A and C are already verified and must not be rerun for this retry. The failed B log built 14 full 8K caches and reached 31.16 GB allocated before `CUDA driver error: device not ready` during the next prefill. This supports a memory-pressure hypothesis; it does not establish the driver root cause or a valid physical capacity result.
 
 The new controller uses the exact original `harness/capacity.py` algorithm through the pinned-asset wrapper. It changes only the acquisition environment: native caching allocator, expandable segments disabled, and `torch.cuda.set_per_process_memory_fraction(0.9)` before model loading. The common 90% budget applies to model, caches and PyTorch workspace for all ten cases. The remaining visible memory is headroom for the driver/display and allocations outside this allocator. The budget is not an NVML-enforced total-process limit. No driver or package is changed.

@@ -43,3 +43,7 @@ htmlcov/
 # Verified unpack-once and ResidualKV follow-up; preserve the capacity failure.
 !results/serving_followup_2026-12-01_02/
 !results/serving_followup_2026-12-01_02/**
+
+# Verified measured-capacity acquisition under a common allocator limit.
+!results/serving_capacity_2026-12-03/
+!results/serving_capacity_2026-12-03/**

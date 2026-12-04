@@ -1,8 +1,8 @@
 # Vedant — serving measurements (professor point 3)
 
-**Latest follow-up:** [A unpack-once and C ResidualKV results verified; B capacity blocked](../results/serving_followup_2026-12-01_02/README.md). A adds 500 timing rows with all raw repeats; C adds 100 separately acquired timing rows. The requested measured-capacity experiment remains unresolved.
+**A/B/C GPU work and returned-evidence audits are complete.** [B measured-capacity results](../results/serving_capacity_2026-12-03/README.md) verify all ten settings under the documented 90% allocator limit, with eight occupancy answers and two explicit native-KVzip answer skips. [A/C results](../results/serving_followup_2026-12-01_02/README.md) preserve the earlier timing evidence. The PR remains unmerged for team review.
 
-**B-only retry prepared:** [explicit 90% allocator-budget protocol](CAPACITY_RETRY.md). This preserves A/C, leaves the shared capacity algorithm unchanged and first tests controlled OOM/recovery on the GPU. No retry capacity results are claimed yet.
+The [B retry protocol](CAPACITY_RETRY.md) is retained for reproduction; completed settings do not need another GPU run. Measured cache occupancy is distinct from unrestricted-card maximum or simultaneous-user throughput.
 
 **Requested extension completed:** [verified fresh-anchor hybrid results](../results/serving_hybrids_2026-11-30/README.md). All five acquisitions and all 15 jobs passed; TriAttention was not rerun. [Reproduction commands](HYBRIDS.md).
 
@@ -110,4 +110,4 @@ The recorded RTX 5090 acquisition and independent result audit are complete; see
 
 ## Current status
 
-The original eight-configuration and five-configuration hybrid sessions are verified. The follow-up A unpack-once suite and separate C ResidualKV acquisition are now verified too; B measured capacity remains blocked by repeated CUDA driver errors and has no valid result. TriAttention's older provisional calibration remains labelled; the team explicitly requested no timing rerun. This serving work does not establish the separate task/budget-adaptive objective. Historical runbooks and queue failures are preserved as evidence.
+The original eight-configuration and five-configuration hybrid sessions are verified. The follow-up A unpack-once suite, separate C ResidualKV acquisition and B measured-capacity retry are all verified. B uses the explicit 90% allocator budget; the earlier failed unrestricted attempts remain historical evidence. TriAttention's older provisional calibration remains labelled; the team explicitly requested no timing rerun. This serving work does not establish the separate task/budget-adaptive objective. Historical runbooks and queue failures are preserved as evidence.
