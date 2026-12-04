@@ -61,6 +61,16 @@ def prepare_capacity_press(press, model):
     return press
 
 
+def invoke_capacity(target, pipeline, make_press):
+    # Execute the unchanged definitions, then bind the acquisition dependencies
+    # in the actual main() globals. A lazy Transformers from-import must not be
+    # able to bypass the pinned pipeline or RestoreKV preparation.
+    namespace=runpy.run_path(str(target),run_name='__capacity_acquisition__')
+    entry=namespace['main']
+    with patch.dict(entry.__globals__,pipeline=pipeline,make_press=make_press):
+        return entry()
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--tool',choices=['capacity','residual'],required=True)
@@ -121,7 +131,10 @@ def main():
                 stack.enter_context(patch.object(run_longbench,'make_press',make_press))
             stack.enter_context(patch.object(sys,'argv',[str(target),*rest]))
             sys.path.insert(0,str(ROOT/'harness'));sys.path.insert(0,str(ROOT/'members/charvee'))
-            runpy.run_path(str(target),run_name='__main__')
+            if args.tool=='capacity':
+                invoke_capacity(target,pipeline,make_press)
+            else:
+                runpy.run_path(str(target),run_name='__main__')
         metadata['status']='complete'
     except BaseException as error:
         metadata.update(status='failed',error=repr(error))

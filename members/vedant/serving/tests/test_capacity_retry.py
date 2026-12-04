@@ -1,5 +1,7 @@
 """Allocator policy and genuine OOM-vs-driver-failure behavior, without a GPU."""
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -214,3 +216,39 @@ def test_reuse_rejects_changed_identity_or_failed_evidence_before_copy(tmp_path,
         cp = json.loads(p.read_text());cp['status'] = 'failed';p.write_text(json.dumps(cp))
     with pytest.raises(ValueError):retry.reuse_completed(previous, out, identity)
     assert not list(out.iterdir())
+
+
+def test_actual_capacity_entry_uses_pinned_binding_in_fresh_process():
+    # Deliberately give the unchanged source an unpinned root import. The actual
+    # entry must use the explicit binding, even in a fresh interpreter where
+    # Transformers lazy import order is not prewarmed by other tests.
+    script = '''
+import json,sys
+import torch,kvpress,transformers
+from transformers import AutoConfig
+from transformers.pipelines import pipeline as original_pipeline
+from tools_worker import invoke_capacity,pipeline_options,ROOT,REVISION
+class Stop(Exception):pass
+captured={}
+def config(*a,**kw):
+    captured.update(kw)
+    raise Stop()
+def bypass(*a,**kw):
+    raise AssertionError('Unpinned imported pipeline was invoked')
+AutoConfig.from_pretrained=config
+transformers.pipeline=bypass
+torch.cuda.is_available=lambda:False
+torch.backends.mps.is_available=lambda:False
+sys.argv=['capacity.py','--press','none','--length','8192']
+try:
+    invoke_capacity(ROOT/'harness/capacity.py',lambda *a,**kw:original_pipeline(*a,**pipeline_options(kw)),lambda *a,**kw:None)
+except Stop:
+    pass
+assert captured['revision']==REVISION and captured['local_files_only'] is True,captured
+print('PASS: actual shared capacity main reached pinned config loading; no GPU/weights used.')
+'''
+    env = dict(os.environ, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
+               PYTHONPATH=os.pathsep.join(str(retry.ROOT / name) for name in ('harness','members/vedant/src','members/vedant/serving')))
+    result = subprocess.run([sys.executable,'-c',script],cwd=retry.ROOT,env=env,capture_output=True,text=True,timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'PASS: actual shared capacity main' in result.stdout
