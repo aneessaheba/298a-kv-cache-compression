@@ -218,3 +218,29 @@ def test_real_transformers_pipeline_reaches_config_without_duplicate_hub_keyword
     with pytest.raises(ConfigReached):real_pipeline('kv-press-text-generation',**kwargs)
     assert captured['local_files_only'] is True
     assert captured['revision']==common.REVISION
+
+
+def test_worker_pins_tokenizer_inside_real_kvzip_context(monkeypatch,tmp_path):
+    import tools_worker as worker
+    import transformers
+    import lab
+    from kvpress import KVzipPress
+    class TokenizerReached(Exception):pass
+    calls=[]
+    def tokenizer(name,*a,**kw):
+        calls.append((name,kw))
+        raise TokenizerReached()
+    monkeypatch.setattr(transformers.AutoTokenizer,'from_pretrained',tokenizer)
+    monkeypatch.setattr(lab,'gpu_info',lambda:{'gpu_name':'fixture','gpu_uuid':'fixture'})
+    def script(*a,**kw):
+        model=tiny()
+        model.config.name_or_path=common.MODEL
+        press=KVzipPress(compression_ratio=.9)
+        with pytest.raises(TokenizerReached):
+            with press(model):
+                raise AssertionError('Must reach nested tokenizer load before inference')
+    monkeypatch.setattr(worker.runpy,'run_path',script)
+    assets=tmp_path/'assets.json';assets.write_text(json.dumps({'model_revision':common.REVISION}))
+    monkeypatch.setattr(sys,'argv',['worker','--tool','capacity','--assets',str(assets),'--provenance',str(tmp_path/'provenance.json')])
+    worker.main()
+    assert calls==[(common.MODEL,{'revision':common.REVISION,'local_files_only':True})]

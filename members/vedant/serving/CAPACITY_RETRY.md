@@ -4,6 +4,12 @@ A and C are already verified and must not be rerun for this retry. The failed B 
 
 The new controller uses the exact original `harness/capacity.py` algorithm through the pinned-asset wrapper. It changes only the acquisition environment: native caching allocator, expandable segments disabled, and `torch.cuda.set_per_process_memory_fraction(0.9)` before model loading. The common 90% budget applies to model, caches and PyTorch workspace for all ten cases. The remaining visible memory is headroom for the driver/display and allocations outside this allocator. The budget is not an NVML-enforced total-process limit. No driver or package is changed.
 
+### First GPU result and nested tokenizer correction
+
+The first budgeted GPU attempt reported full-cache 8K capacity of 12 and SnapKV 8K capacity of 121, both with successful occupancy answers and post-job BF16 recovery. These are terminal-reported results pending raw-return review. Native KVzip then stopped before producing a capacity count: its internal `AutoTokenizer.from_pretrained(model.config.name_or_path)` used an unpinned cache reference. The wrapper now binds that nested base-model tokenizer load to the same prepared model revision with offline loading, as the A timing runner already did. No algorithm, weights or tokenization format changes. A regression enters the real KVzip context and verifies the actual nested load receives the pinned options.
+
+Preserve `results/vedant_capacity_retry_90pct` and its failed evidence. After installing this correction, use a fresh `results/vedant_capacity_retry_tokenizerfix` output directory for the first check and subsequent run. Source fingerprints differ, so the two short successful capacity cases are reacquired rather than copying their manifests into a new source identity. A/C are not rerun. The new final return archive is `results/vedant_capacity_retry_tokenizerfix_RETURN.tgz`.
+
 PyTorch documents that allocations exceeding this process budget raise allocator OOM. This is a proposed workaround for the lab environment, not a GPU-tested fix yet: driver errors still propagate and stop the queue. A driver failure is never reclassified as OOM. Sources: https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.set_per_process_memory_fraction.html and https://docs.pytorch.org/docs/stable/notes/cuda.html .
 
 ## Meaning of the result
