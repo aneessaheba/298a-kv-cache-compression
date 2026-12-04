@@ -1,5 +1,7 @@
 # Serving follow-up: A verified, C verified, B blocked
 
+**Later resolution:** B subsequently completed under the explicit 90% allocator protocol; see [verified December 3 capacity results](../serving_capacity_2026-12-03/README.md). The blocked B status below and in this archive’s original audit describes the earlier A/C return, whose raw evidence remains unchanged.
+
 A ran December 1, 20:14–22:35 Pacific (December 2, 04:14–06:35 UTC). C ran separately on December 2 Pacific; its log starts December 3, 00:47 UTC. Both used the same physical RTX 5090 and frozen 100 timing IDs. They are separate acquisitions: do not pool their absolute timings into a paired comparison. No TriAttention rerun was required or performed.
 
 ## Verification

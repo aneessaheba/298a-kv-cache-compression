@@ -1,6 +1,6 @@
-# A/B/C GPU work — A and C verified; B blocked
+# A/B/C GPU work — acquisitions and returned-evidence audits complete
 
-**Current status (December 3):** A and the separate C acquisition have returned and passed independent evidence verification. B repeatedly failed with a CUDA driver error and produced no measured capacity result. See [verified results, raw evidence and remaining work](../results/serving_followup_2026-12-01_02/README.md). Do not rerun the completed A/C acquisitions or interpret the historical commands below as outstanding work. Earlier failed check statuses remain preserved; C subsequently completed through its independent runner.
+**Current status (December 3):** A and the separate C acquisition passed independent evidence verification. B subsequently completed all ten measured-capacity settings under a common 90% allocator limit, including eight successful occupancy answers and the two explicit native-KVzip skips. See [verified capacity evidence and scope](../results/serving_capacity_2026-12-03/README.md) and [A/C evidence](../results/serving_followup_2026-12-01_02/README.md). No additional GPU acquisition is pending for this requested A/B/C work; team review and merge remain separate. Earlier failed and skipped queue statuses are preserved unchanged as historical evidence.
 
 The remainder is the historical acquisition runbook.
 
