@@ -186,7 +186,7 @@ def test_tools_worker_pins_lazy_pipeline_and_snapshot_imports(monkeypatch,tmp_pa
         pipeline('kv-press-text-generation',model=common.MODEL,device='cuda')
         snapshot_download(common.MODEL)
         snapshot_download('owner/compressor')
-    monkeypatch.setattr(worker.runpy,'run_path',script)
+    monkeypatch.setattr(worker.runpy,'run_path',lambda *a,**kw:{'main':script})
     assets=tmp_path/'assets.json'
     assets.write_text(json.dumps({'model_revision':common.REVISION,'compressor_repo':'owner/compressor','compressor_revision':'c'*40}))
     provenance=tmp_path/'provenance.json'
@@ -239,7 +239,7 @@ def test_worker_pins_tokenizer_inside_real_kvzip_context(monkeypatch,tmp_path):
         with pytest.raises(TokenizerReached):
             with press(model):
                 raise AssertionError('Must reach nested tokenizer load before inference')
-    monkeypatch.setattr(worker.runpy,'run_path',script)
+    monkeypatch.setattr(worker.runpy,'run_path',lambda *a,**kw:{'main':script})
     assets=tmp_path/'assets.json';assets.write_text(json.dumps({'model_revision':common.REVISION}))
     monkeypatch.setattr(sys,'argv',['worker','--tool','capacity','--assets',str(assets),'--provenance',str(tmp_path/'provenance.json')])
     worker.main()
@@ -270,7 +270,7 @@ def test_capacity_worker_prepares_restore_adapter_before_returning_press(monkeyp
         make_press('restorekv',.9)
         assert pipe.model.adapter_device=='cuda:0'
         assert events==['load adapter',('move','cuda:0')]
-    monkeypatch.setattr(worker.runpy,'run_path',script)
+    monkeypatch.setattr(worker.runpy,'run_path',lambda *a,**kw:{'main':script})
     assets=tmp_path/'assets.json';assets.write_text(json.dumps({'model_revision':common.REVISION}))
     monkeypatch.setattr(sys,'argv',['worker','--tool','capacity','--assets',str(assets),'--provenance',str(tmp_path/'provenance.json')])
     worker.main()

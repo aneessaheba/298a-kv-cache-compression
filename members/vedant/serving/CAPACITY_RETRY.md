@@ -26,6 +26,14 @@ python members/vedant/serving/capacity_retry.py --check-only \
 
 The importer must print that four cases were preserved. It checks the existing full-cache result; current preflight also performs fresh-process BF16 GPU computation. Then run `--run --output-dir results/vedant_capacity_restorefix` to execute only the six missing settings: packed RestoreKV at 8K, followed by the five 16K cases. No A/C or completed capacity setting is rerun. Return `results/vedant_capacity_restorefix_RETURN.tgz` and the new queue log; verify all new GPU results before reporting B complete.
 
+### Explicit capacity entry binding
+
+The next lab traceback failed before adapter preparation, at the original pipeline's unpinned base-config lookup. The module-level pipeline patch had been bypassed in that interpreter. A simple local fresh import still reached the pinned loader, so the precise import-order/platform cause is not established. The correction removes this dependency: execute the original capacity definitions under a non-main module name, bind `pipeline` and `make_press` in the actual `main.__globals__`, and call that unchanged `main` while the bindings are active. No shared source file is edited. Snapshot/tokenizer pinning and RestoreKV device preparation remain in effect.
+
+A new test starts an isolated interpreter, deliberately installs an unpinned Transformers root import, executes the actual shared capacity source and verifies that its main reaches the real Transformers config constructor with the prepared revision and offline flag. No model weights or GPU are needed for that test. This validates entry binding; the new RestoreKV GPU acquisition is still required.
+
+Use a fresh `results/vedant_capacity_bound` directory, carrying forward the same four original non-RestoreKV cases from `results/vedant_capacity_retry_tokenizerfix`. Their original source map is still verified against `c8fa442`; the failed `restorefix` directory is not relabelled or overwritten. Run the first-check import with `--reuse-completed-from`, then the six pending cases with `--run` using the same new directory. The final archive is `results/vedant_capacity_bound_RETURN.tgz`.
+
 PyTorch documents that allocations exceeding this process budget raise allocator OOM. This is a proposed workaround for the lab environment, not a GPU-tested fix yet: driver errors still propagate and stop the queue. A driver failure is never reclassified as OOM. Sources: https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.set_per_process_memory_fraction.html and https://docs.pytorch.org/docs/stable/notes/cuda.html .
 
 ## Meaning of the result
