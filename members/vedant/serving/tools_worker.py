@@ -78,10 +78,17 @@ def main():
     write_json(args.provenance,metadata)
     original_snapshot=huggingface_hub.snapshot_download
     original_pipeline=transformers_pipelines.pipeline
+    original_tokenizer=transformers.AutoTokenizer.from_pretrained
     def snapshot(repo,*a,**kw):
         return original_snapshot(repo,*a,**snapshot_options(repo,assets,kw))
     def pipeline(*a,**kw):
         return original_pipeline(*a,**pipeline_options(kw))
+    def tokenizer(name,*a,**kw):
+        # KVzip reloads its tokenizer by model.config.name_or_path inside its
+        # context manager. Bind that nested load just as the timing runner does.
+        if str(name)==MODEL:
+            kw.update(revision=REVISION,local_files_only=True)
+        return original_tokenizer(name,*a,**kw)
     try:
         with ExitStack() as stack:
             stack.enter_context(patch.object(huggingface_hub,'snapshot_download',snapshot))
@@ -89,6 +96,7 @@ def main():
             # Transformers' lazy `from transformers import pipeline` can resolve
             # through this submodule, bypassing a root-only patch.
             stack.enter_context(patch.object(transformers_pipelines,'pipeline',pipeline))
+            stack.enter_context(patch.object(transformers.AutoTokenizer,'from_pretrained',tokenizer))
             stack.enter_context(patch.object(sys,'argv',[str(target),*rest]))
             sys.path.insert(0,str(ROOT/'harness'));sys.path.insert(0,str(ROOT/'members/charvee'))
             runpy.run_path(str(target),run_name='__main__')
