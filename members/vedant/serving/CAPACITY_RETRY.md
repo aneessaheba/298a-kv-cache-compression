@@ -1,0 +1,36 @@
+# B-only retry: explicit GPU allocator budget
+
+A and C are already verified and must not be rerun for this retry. The failed B log built 14 full 8K caches and reached 31.16 GB allocated before `CUDA driver error: device not ready` during the next prefill. This supports a memory-pressure hypothesis; it does not establish the driver root cause or a valid physical capacity result.
+
+The new controller uses the exact original `harness/capacity.py` algorithm through the pinned-asset wrapper. It changes only the acquisition environment: native caching allocator, expandable segments disabled, and `torch.cuda.set_per_process_memory_fraction(0.9)` before model loading. The common 90% budget applies to model, caches and PyTorch workspace for all ten cases. The remaining visible memory is headroom for the driver/display and allocations outside this allocator. The budget is not an NVML-enforced total-process limit. No driver or package is changed.
+
+PyTorch documents that allocations exceeding this process budget raise allocator OOM. This is a proposed workaround for the lab environment, not a GPU-tested fix yet: driver errors still propagate and stop the queue. A driver failure is never reclassified as OOM. Sources: https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.set_per_process_memory_fraction.html and https://docs.pytorch.org/docs/stable/notes/cuda.html .
+
+## Meaning of the result
+
+Report **measured document-cache occupancy under a 90% PyTorch allocator limit**, with the exact visible bytes and budget from each `.provenance.json`. Do not label it an unrestricted 32 GB maximum or silently replace the earlier analytical forecasts. The same frozen document, token lengths, presses, packing and byte-budget settings are retained. Repeated same-size document caches are not a simultaneous-user latency/SLO load test.
+
+The authored tool stops at actual allocator OOM while building the next cache, then answers from one existing cache while all completed caches remain held. The controller verifies the answer and checks fresh-process BF16 GPU recovery. Mask-only native KVzip retains the authored skipped-answer policy; this remains explicitly labelled, not a passed full-occupancy answer. Hitting `max-sessions` is rejected as a censored count.
+
+## Lab steps
+
+Use the current `vedant-serving` container and project root. Install the pinned source update, then run the offline tests. No new models, tokens or dependencies are required.
+
+```bash
+python members/vedant/serving/capacity_retry.py --check-only
+```
+
+This runs only full cache at approximately 8K. It needs a fresh `results/vedant_capacity_retry_90pct` directory. A successful result prints `B FIRST CHECK PASSED` after the OOM stop, nonempty full-occupancy answer and fresh-process GPU computation checks. If it fails, send the output; do not launch the remaining nine or alter failed evidence. The source, runtime, hardware identity, assets and fraction are fixed in `session.json`.
+
+Only after that first check passes:
+
+```bash
+nohup python -u members/vedant/serving/capacity_retry.py --run > capacity_retry.log 2>&1 < /dev/null &
+tail -f capacity_retry.log
+```
+
+The remaining nine run serially on the reserved GPU; no A/C/TriAttention run is included. Two file locks prevent overlap with the existing serving runners. A short idle wait between processes handles transient utilization reporting, but persistent GPU use or any failing probe stops the queue. Completed cases are verified on resume; a failed case is not automatically overwritten or retried. Changing the allocator fraction requires a fresh output directory and first check. All methods must keep the same policy for a comparison.
+
+## Collect
+
+On success the controller prints `B QUEUE FINISHED` and writes `results/vedant_capacity_retry_90pct_RETURN.tgz`. Return that archive and `capacity_retry.log`. The archive contains raw outputs, per-case policy/provenance, logs, settings and exact driver sources; no credentials or weights. The previous A/C archives remain unchanged. Even a successful B queue must be independently reviewed before the task or report is marked complete.

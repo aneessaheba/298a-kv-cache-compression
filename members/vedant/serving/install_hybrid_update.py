@@ -77,7 +77,7 @@ def main():
             (staged/str(index)).replace(target)
     print('PASS: verified update installed, including only the three approved PR #132 shared files; backup:',backup)
     print('Previous experiment results, data, packages, model cache and calibration files were not modified.')
-    print('Next: run the offline tests, then final_sprint.py --prepare-only and --check-only. Do not rerun the completed hybrid queue.')
+    print('Next: follow CAPACITY_RETRY.md for B-only checks. Do not rerun completed A/C or earlier timing queues.')
 
 
 if __name__=='__main__':main()

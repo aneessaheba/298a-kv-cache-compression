@@ -38,13 +38,28 @@ def pipeline_options(kwargs):
     return result
 
 
+def capacity_memory_policy(fraction):
+    """An explicit allocator budget; never describe its limit as physical GPU capacity."""
+    if not 0 < fraction < 1:
+        raise ValueError('Capacity retry memory fraction must be strictly between 0 and 1')
+    import torch
+    torch.cuda.set_per_process_memory_fraction(fraction, device=0)
+    return {'allocator_fraction':fraction,
+            'visible_device_bytes':torch.cuda.get_device_properties(0).total_memory,
+            'allocator_budget_bytes':int(torch.cuda.get_device_properties(0).total_memory*fraction),
+            'scope':'measured cache occupancy under an explicit process allocator limit; not unrestricted physical GPU maximum'}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--tool',choices=['capacity','residual'],required=True)
     p.add_argument('--assets',type=Path,required=True)
     p.add_argument('--provenance',type=Path,required=True)
+    p.add_argument('--capacity-memory-fraction',type=float)
     p.add_argument('arguments',nargs=argparse.REMAINDER)
     args=p.parse_args();rest=args.arguments
+    if args.capacity_memory_fraction is not None and args.tool!='capacity':
+        p.error('--capacity-memory-fraction only applies to capacity')
     if rest[:1]==['--']:rest=rest[1:]
     assets=json.loads(args.assets.read_text())
     if assets['model_revision']!=REVISION:raise ValueError('Unexpected base-model revision')
@@ -58,6 +73,8 @@ def main():
     target=ROOT/('harness/capacity.py' if args.tool=='capacity' else 'members/charvee/run_residualkv_timing.py')
     metadata={'tool':args.tool,'command':[str(target),*rest],'gpu':info,'assets':assets,
               'source_sha256':sha(target),'sources':source_hashes(),'status':'running'}
+    if args.capacity_memory_fraction is not None:
+        metadata['memory_policy']=capacity_memory_policy(args.capacity_memory_fraction)
     write_json(args.provenance,metadata)
     original_snapshot=huggingface_hub.snapshot_download
     original_pipeline=transformers_pipelines.pipeline
