@@ -85,3 +85,31 @@ Full run on December 5, 2026 against a Snowflake trial account (AWS us-east-2), 
 - `export_validation_split`: 800 records read back from Snowflake, 0 missing, 0 extra, 0 with different
   content compared with `processed_longbench_dev.jsonl`.
 - The four queries in `queries.sql` ran in Snowflake.
+
+The DAG run in Airflow, all eight tasks successful:
+
+![Airflow graph of the run](screenshots/airflow_dag_graph.png)
+
+![Airflow run summary](screenshots/airflow_run_summary.png)
+
+Row counts per stage, queried in Snowflake (query 1 in `queries.sql`):
+
+![Stage counts in Snowflake](screenshots/snowflake_stage_counts.png)
+
+Log of the `verify_snowflake` task:
+
+```
+PASS  RAW_RECORDS rows: expected 3750, observed 3750
+PASS  CLEAN_RECORDS rows: expected 3731, observed 3731
+PASS  PROCESSED_RECORDS rows: expected 3731, observed 3731
+PASS  SPLITS rows in train: expected 2131, observed 2131
+PASS  SPLITS rows in validation: expected 800, observed 800
+PASS  SPLITS rows in test: expected 800, observed 800
+PASS  RUNS rows match the local warehouse: expected 48800, observed 48800
+PASS  PIPELINE_LOG rows match the local warehouse: expected 94, observed 94
+PASS  record IDs in more than one split: expected 0, observed 0
+PASS  split IDs missing from PROCESSED_RECORDS: expected 0, observed 0
+PASS  PROCESSED_RECORDS IDs missing from CLEAN_RECORDS: expected 0, observed 0
+PASS  prompts over the 32,000-token cap: expected 0, observed 0
+PASS  failed checks in PIPELINE_LOG: expected 0, observed 0
+```
