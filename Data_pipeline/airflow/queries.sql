@@ -7,11 +7,10 @@ UNION ALL SELECT split, COUNT(*) FROM SPLITS GROUP BY split
 ORDER BY n DESC;
 
 -- 2. Score of every run: the mean over the 16 tasks of the per-task mean, times 100.
-SELECT source_file, method, compression_ratio, COUNT(DISTINCT task) AS tasks,
-       ROUND(100 * AVG(task_score), 2) AS macro_score
-FROM (SELECT source_file, method, compression_ratio, task, AVG(score) AS task_score
-      FROM RUNS GROUP BY source_file, method, compression_ratio, task)
-GROUP BY source_file, method, compression_ratio
+SELECT source_file, method, COUNT(*) AS tasks, ROUND(100 * AVG(task_score), 2) AS macro_score
+FROM (SELECT source_file, method, task, AVG(score) AS task_score
+      FROM RUNS GROUP BY source_file, method, task)
+GROUP BY source_file, method
 ORDER BY macro_score DESC;
 
 -- 3. The validation records of one task, with prompt length, as the harness would read them.

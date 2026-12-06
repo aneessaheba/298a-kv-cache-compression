@@ -33,11 +33,8 @@ You need Docker Desktop and a Snowflake account (the free trial is enough).
 
 1. Put the `processed_longbench` folder (with `processed_longbench.jsonl` and
    `processed_longbench_dev.jsonl`) in `data/` at the repo root.
-2. In a Snowflake worksheet, run:
-
-       CREATE DATABASE IF NOT EXISTS TEAM6;
-       CREATE SCHEMA IF NOT EXISTS TEAM6.LONGBENCH;
-
+2. Nothing to create in Snowflake: the first load task creates the database `TEAM6` and the schema
+   `LONGBENCH` if they are missing.
 3. Start Airflow:
 
        cd Data_pipeline/airflow
@@ -46,23 +43,23 @@ You need Docker Desktop and a Snowflake account (the free trial is enough).
    If port 8080 is taken, use `AIRFLOW_PORT=8090 docker compose up --build`.
 4. Open http://localhost:8080. The user is `admin`; print the password with
    `docker compose exec airflow cat /opt/airflow/standalone_admin_password.txt`.
-5. Admin > Connections > add a connection:
+5. Save the Snowflake login as the Airflow connection `snowflake_team6`. Either way, the login is
+   stored only inside Airflow on your machine. Do not put it in any file in this repo.
 
-   | Field | Value |
-   |---|---|
-   | Connection Id | `snowflake_team6` |
-   | Connection Type | Snowflake |
-   | Schema | `LONGBENCH` |
-   | Login / Password | your Snowflake user and password |
-   | Account | the account identifier, for example `abcdefg-xy12345` |
-   | Warehouse | `COMPUTE_WH` |
-   | Database | `TEAM6` |
-   | Role | `ACCOUNTADMIN` |
+   - **Password:** run `bash add_connection.sh`. It asks for the account identifier (for example
+     `abcdefg-xy12345`), the user and the password (hidden).
+   - **Key pair** (needed if you sign in to Snowflake with Google or another single sign-on, so there
+     is no password): create a key inside the container, register its public half in Snowflake, and
+     save a connection that points at the private key file.
 
-   The login is stored only inside Airflow on your machine. Do not put it in any file in this repo.
-   If Snowflake refuses the password because the account requires multi-factor sign-in, create a
-   programmatic access token in Snowsight (your user menu > Settings > Authentication) and paste
-   the token in the Password field instead.
+         docker compose exec airflow bash -c 'mkdir -p /opt/airflow/keys && cd /opt/airflow/keys && \
+           openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out rsa_key.p8 -nocrypt && \
+           openssl rsa -in rsa_key.p8 -pubout'
+
+     In a Snowflake worksheet: `ALTER USER "<your user name>" SET RSA_PUBLIC_KEY='<the key body, one line>';`
+     Then Admin > Connections > add: Connection Id `snowflake_team6`, type Snowflake, Login = your
+     Snowflake login name (for a Google sign-in this is your email), Schema `LONGBENCH`, and Extra
+     `{"account": "<identifier>", "warehouse": "COMPUTE_WH", "database": "TEAM6", "role": "ACCOUNTADMIN", "private_key_file": "/opt/airflow/keys/rsa_key.p8"}`.
 6. Open the DAG `team6_longbench_warehouse` and press Trigger. All eight tasks should turn green;
    the text upload (about 330 MB) is the slow one.
 7. Run the queries in `queries.sql` in a Snowflake worksheet.
@@ -74,11 +71,17 @@ You need Docker Desktop and a Snowflake account (the free trial is enough).
 - `cloud_warehouse.py`: load, verify and export functions; also a command-line tool that reads the
   login from `SNOWFLAKE_*` environment variables.
 - `queries.sql`: example queries.
+- `add_connection.sh`: saves the login as an Airflow connection from a hidden prompt.
 - `Dockerfile`, `docker-compose.yml`: Airflow 2.10 with the Snowflake provider.
 
 ## What was tested
 
-- The first four tasks ran green in the Airflow container: 94 checks passed, 0 failed.
-- The load, verify and export code ran against a local Snowflake emulator (`fakesnow`): all six
-  tables loaded, 13 of 13 checks passed, and the exported validation split matched the local file.
-- A run against a real Snowflake account still has to be done; add the screenshots here when it is.
+Full run on December 5, 2026 against a Snowflake trial account (AWS us-east-2), Airflow 2.10.5 in Docker:
+
+- All eight tasks succeeded. The local build passed 94 of 94 checks.
+- Rows in Snowflake: `RAW_RECORDS` 3,750, `CLEAN_RECORDS` 3,731, `PROCESSED_RECORDS` 3,731 (130 MB stored),
+  `SPLITS` 3,731 (train 2,131, validation 800, test 800), `RUNS` 48,800, `PIPELINE_LOG` 94.
+- `verify_snowflake`: 13 of 13 checks passed. The text upload took about 2 minutes.
+- `export_validation_split`: 800 records read back from Snowflake, 0 missing, 0 extra, 0 with different
+  content compared with `processed_longbench_dev.jsonl`.
+- The four queries in `queries.sql` ran in Snowflake.

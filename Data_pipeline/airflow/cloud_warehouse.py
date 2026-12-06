@@ -89,8 +89,19 @@ def _scalar(conn, sql, params=None):
         cur.close()
 
 
+def ensure_schema(conn):
+    """Create the connection's database and schema if they are not there yet, and switch to them."""
+    database, schema = (conn.database or "TEAM6").upper(), (conn.schema or "LONGBENCH").upper()
+    cur = conn.cursor()
+    cur.execute(f"CREATE DATABASE IF NOT EXISTS {database}")
+    cur.execute(f"CREATE SCHEMA IF NOT EXISTS {database}.{schema}")
+    cur.execute(f"USE SCHEMA {database}.{schema}")
+    cur.close()
+
+
 def load_tables(conn, sqlite_path=SQLITE_DB):
     """Replace the five warehouse tables in Snowflake with the contents of the local warehouse."""
+    ensure_schema(conn)
     local = sqlite3.connect(sqlite_path)
     written = {}
     for table in ("RAW_RECORDS", "CLEAN_RECORDS", "SPLITS", "RUNS", "PIPELINE_LOG"):
