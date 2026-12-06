@@ -142,9 +142,12 @@ def main():
             (run, r.get("press"), r.get("compression_ratio"), r["record_id"], r["task"], r["score"],
              r.get("kv_cache_gb"), r.get("peak_gpu_gb"), r.get("seconds"), int(bool(r.get("oom"))),
              str(Path(f).relative_to(REPO))) for r in rows])
-        outside = db.execute("SELECT COUNT(*) FROM runs WHERE run=? AND record_id NOT IN "
-                             "(SELECT record_id FROM splits WHERE split='validation')", (run,)).fetchone()[0]
-        check("results", f"{run}: records outside validation", 0, outside)
+        # Runs under a train_sample folder are the adaptive rule's fitting runs, so they must stay in train.
+        rel = str(Path(f).relative_to(REPO))
+        split = "train" if "train_sample" in Path(f).parts else "validation"
+        outside = db.execute("SELECT COUNT(*) FROM runs WHERE source_file=? AND record_id NOT IN "
+                             "(SELECT record_id FROM splits WHERE split=?)", (rel, split)).fetchone()[0]
+        check("results", f"{rel}: records outside {split}", 0, outside)
     db.executemany("INSERT INTO pipeline_log VALUES (?,?,?,?,?,?)", log)
     db.commit()
 
@@ -156,9 +159,10 @@ def main():
                     ("Validation", "SELECT COUNT(*) FROM splits WHERE split='validation'"),
                     ("Test", "SELECT COUNT(*) FROM splits WHERE split='test'")):
         lines.append(f"| {name} | {db.execute(q).fetchone()[0]:,} |")
-    lines += ["", "## Runs", "", "| Run | Records | OOM | Macro score | Mean KV cache (GB) |", "|---|---|---|---|---|"]
-    for run, n, oom, kv in db.execute("SELECT run, COUNT(*), SUM(oom), AVG(kv_cache_gb) FROM runs GROUP BY run ORDER BY run"):
-        tasks = db.execute("SELECT AVG(score) FROM runs WHERE run=? GROUP BY task", (run,)).fetchall()
+    lines += ["", "## Runs", "", "| Run file | Records | OOM | Macro score | Mean KV cache (GB) |", "|---|---|---|---|---|"]
+    for run, n, oom, kv in db.execute("SELECT source_file, COUNT(*), SUM(oom), AVG(kv_cache_gb) FROM runs "
+                                      "GROUP BY source_file ORDER BY source_file"):
+        tasks = db.execute("SELECT AVG(score) FROM runs WHERE source_file=? GROUP BY task", (run,)).fetchall()
         macro = 100 * sum(t for (t,) in tasks) / len(tasks)
         lines.append(f"| {run} | {n} | {oom} | {macro:.2f} | {kv:.3f} |" if kv is not None else f"| {run} | {n} | {oom} | {macro:.2f} | — |")
     fails = [r for r in log if r[5] == "FAIL"]

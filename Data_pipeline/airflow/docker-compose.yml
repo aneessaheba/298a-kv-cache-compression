@@ -1,0 +1,22 @@
+# Airflow for the Team 6 data pipeline. One container, started with:
+#   docker compose up --build
+# The web page is http://localhost:8080 (if that port is taken: AIRFLOW_PORT=8090 docker compose up --build).
+# The user is admin; the password is printed by
+#   docker compose exec airflow cat /opt/airflow/standalone_admin_password.txt
+# No Snowflake login is stored here. It is typed into Admin > Connections in the web page.
+services:
+  airflow:
+    build: .
+    command: standalone
+    ports:
+      - "${AIRFLOW_PORT:-8080}:8080"
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      TEAM6_REPO: /opt/team6
+    volumes:
+      - ../..:/opt/team6
+      - ./dags:/opt/airflow/dags
+      - airflow_home:/opt/airflow
+volumes:
+  airflow_home:
