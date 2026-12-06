@@ -79,6 +79,7 @@ def main():
     parser.add_argument("--per-task", type=int, default=None)
     parser.add_argument("--pack-bits", type=int, default=None, choices=[2, 4, 8, 16])
     parser.add_argument("--memory-budget", type=float, default=None)
+    parser.add_argument("--hold-unpacked", action="store_true", help="with --pack-bits: unpack once per question")
     parser.add_argument("--chunk-prefill", type=int, default=None, help="prefill in chunks of this many tokens (none, kvzip, restorekv)")
     parser.add_argument("--compress-with-first-question", action="store_true")
     parser.add_argument("--triattention-stats", type=Path, default=None)
@@ -104,7 +105,7 @@ def main():
 
     ratio = args.compression_ratio if args.press != "none" else 0.0
     setting = f"budget{args.memory_budget}" if args.memory_budget is not None else str(ratio)
-    mode = (f"_pack{args.pack_bits}" if args.pack_bits else "") + ("_firstq" if args.compress_with_first_question else "")
+    mode = (f"_pack{args.pack_bits}" if args.pack_bits else "") + ("_hold" if args.hold_unpacked else "") + ("_firstq" if args.compress_with_first_question else "")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     out_file = args.output_dir / f"{args.model.split('/')[-1]}_{args.length}_{args.press}_{setting}{mode}{args.out_tag}.jsonl"
     done = {json.loads(line)["id"] for line in out_file.open()} if out_file.exists() else set()
@@ -133,7 +134,8 @@ def main():
             start = time.perf_counter()
             try:
                 served = serve.serve(pipe, press, context, questions, prefixes, example["max_new_tokens"],
-                                     args.pack_bits, args.memory_budget, args.chunk_prefill)
+                                     args.pack_bits, args.memory_budget, args.chunk_prefill,
+                                     args.hold_unpacked)
                 oom = False
             except RuntimeError as e:
                 if "out of memory" not in str(e).lower():
@@ -144,13 +146,15 @@ def main():
                     torch.cuda.empty_cache()
                 print(f"[{i}/{len(todo)}] {example['task']:11s} OOM")
             answers = served["answers"] if served else [""] * len(questions)
-            scores = [needles.ruler_score(a, q["answers"]) for a, q in zip(answers, example["questions"])]
+            scores = [needles.score(example, q, a) for a, q in zip(answers, example["questions"])]
             row = {
                 "id": example["id"], "task": example["task"], "length": args.length, "press": args.press,
                 "compression_ratio": ratio, "answers": answers, "scores": scores, "oom": oom,
                 "seconds": round(time.perf_counter() - start, 2),
                 "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if device == "cuda" else None,
             }
+            if example.get("longbench_task"):
+                row["record_ids"] = [q["record_id"] for q in example["questions"]]
             if served:
                 row.update({
                     "context_tokens": served["context_tokens"],
