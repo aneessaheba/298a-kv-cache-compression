@@ -32,6 +32,8 @@ Throughout the report, "no detected difference" means that the 95% interval of t
 
 The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the data read back from the warehouse is identical to what the experiments used. The test split of 800 records has not been touched and is reserved for DATA 298B.
 
+***Index Terms*—KV cache compression, large language models, long-context inference, token eviction, quantization, model serving, data pipeline.**
+
 # 1 Introduction
 
 ## 1.1 Project Background and Executive Summary
@@ -1785,3 +1787,130 @@ The code, the result files and the sources of this report are larger than 3 MB, 
 **To rebuild the processed data.** (1) Run Data_pipeline/Scripts/02_LongBench_Data_Preprocessing.ipynb, which downloads LongBench, cleans it, builds the prompts and writes the processed file. (2) Run `python Data_pipeline/Scripts/03_make_test_split.py` to write the split ID lists. (3) Run `python Data_pipeline/Scripts/04_build_warehouse.py` to build the local warehouse and run the 94 checks. The checksum of the validation file is compared with the value pinned in the manifest. The Airflow DAG in Data_pipeline/airflow runs the same steps and loads Snowflake.
 
 **To reproduce a table.** Clone the repository and run `python results/comparison/compare_methods.py`; it reads the stored result files and rewrites the comparison tables of Section 4.7. Running a method again needs a GPU with 32 GB and access to the model weights; `harness/TOOLS.md` gives one command per experiment.
+
+# Appendix B: Standard Result Tables
+
+These four tables restate results of Section 4 in the standard shapes of the course template. All numbers are from the stored result files.
+
+## B.1 Benchmark table
+
+LongBench v1, 16 English and code tasks, 800 validation records, Llama-3.1-8B-Instruct in BF16 on one NVIDIA RTX 5090 (RDKV on a rented RTX 5090).
+
+| **Model** | **Type** | **LongBench score (± SD)** | **Cache memory** | **Seeds** | **Compute** |
+|----|----|----|----|----|----|
+| Full cache, Ada-KV paper \[11\] | Published baseline | 49.20 | 100% | Not reported | Not reported |
+| Full cache, LKV paper \[77\] | Published baseline | 47.48 | 100% | Not reported | Not reported |
+| Full cache, this project | Reproduced baseline | 47.72 ± 1.02 | 100% | 1 | 0.73 GPU-h |
+| SnapKV, ratio 0.9 | Baseline, eviction | 32.64 ± 1.05 | 11.4% | 1 | 0.69 GPU-h |
+| KVzip, ratio 0.9 | Baseline, eviction | 41.61 ± 1.13 | 11.4% | 1 | 2.15 GPU-h |
+| RestoreKV, ratio 0.9 | Model 1 | 43.29 ± 1.11 | 11.4% | 1 | 2.14 GPU-h |
+| RestoreKV with 4-bit storage, ratio 0.9 | Model 1 with our extension | 47.34 ± 1.07 | 11.4% | 1 | 2.08 GPU-h |
+| RestoreKV with 4-bit storage, ratio 0.95 | Model 1 with our extension | 46.63 ± 1.14 | 6.4% | 1 | 2.25 GPU-h |
+| TurboQuant, MSE 3-bit | Model 2 | 47.90 ± 1.03 | 20.8% | 1 | 0.93 GPU-h |
+| TriAttention, ratio 0.9, train-split calibration | Model 3 | 29.97 ± 0.94 | 11.4% | 1 | 1.50 GPU-h |
+| ResidualKV, ratio 0.9 | Model 4 | 47.59 ± 1.03 | 29.6% | 1 | 0.78 GPU-h |
+| RDKV, ratio 0.9 | Model 5 | 42.58 ± 1.07 | 11.6% | 1 | 0.63 GPU-h |
+| RDKV, ratio 0.75 | Model 5 | 47.16 ± 1.03 | 26.7% | 1 | 0.62 GPU-h |
+
+- **Seeds and spread.** Every run uses greedy decoding with no sampling, so each configuration was run once and there is no spread over seeds. The ± value is the standard deviation of the score under a bootstrap over the 800 records, resampled within each task. It measures uncertainty from the choice of records, not from repeated runs.
+- **One repeated run exists.** The TurboQuant QJL 3-bit configuration was run twice (Section 4.7). The two runs score 44.57 and 44.48, a difference of 0.09 points, and 567 of 800 predictions are identical.
+- **Compute** is the run time summed over the 800 records. It excludes model loading.
+- Differences from the reproduced baseline, with 95% paired intervals, are in Section 4.7.
+
+## B.2 Ablation table
+
+The full system is RestoreKV eviction with 4-bit storage at 10% of the cache bytes. Scores are on the 400 records of Section 4.8.1, where the full cache scores 48.66.
+
+| **Configuration** | **What was removed** | **Headline metric** | **Delta** | **Interpretation** |
+|----|----|----|----|----|
+| Full system: RestoreKV, evict + 4-bit, 10% of bytes | Nothing | 48.74 | | |
+| RestoreKV, eviction only, 10% of bytes | 4-bit storage (tokens kept at 16 bits, so fewer are kept) | 44.57 | −4.18 | Storage at 4 bits is the component that matters; the interval of the difference excludes zero |
+| KVzip, evict + 4-bit, 10% of bytes | The learned restore tokens | 50.00 | +1.26 | No detected difference. With 4-bit storage the restore tokens are not needed at this budget |
+| 4-bit storage, nothing dropped | Eviction | 48.61 | −0.13 | Same score, but at 31.3% of the bytes, three times the memory |
+| RestoreKV, evict + 2-bit, 10% of bytes | Two of the four bits (more tokens kept) | 47.25 | −1.49 | Too close to call at this budget |
+| Full system, unpacked at every decoding step | Holding the unpacked copy during a question | 14.22 tokens/s against 28.02 | −13.80 tokens/s | Unpack-once is needed for speed; the answers are identical |
+
+- **Did the ablation change the conclusion?** Yes. We expected the restore tokens to be the main contribution, since RestoreKV is our first model. With eviction alone they help (43.29 against 41.61 for KVzip on 800 records), but once 4-bit storage is added the difference between RestoreKV and KVzip is no longer detectable. The conclusion became "combine eviction with low-bit storage", not "use RestoreKV".
+- At a smaller budget the effect of removing quantization is larger: on 800 records at 6.4% memory, RestoreKV scores 46.63 with 4-bit storage and 36.13 without (−10.50).
+
+## B.3 Failure taxonomy
+
+Configuration studied: RestoreKV with 4-bit storage at 6.4% of the cache, 800 validation records. A failure is a record whose score is at least 0.25 lower (on the 0 to 1 scale) than the full cache's score on the same record. There are 55 such records, and all 55 are classified. The classes are assigned by rules on the task family and the output text, not by hand.
+
+| **Category** | **Count** | **% of failures** | **Example case** | **Proposed fix** |
+|----|----|----|----|----|
+| Wrong or incomplete fact in question answering | 22 | 40.0% | d2282853 (NarrativeQA): "Journalist." against "A news reporter." | Give multi-document questions a larger budget with the adaptive rule; 19 of the 22 are multi-hop tasks |
+| Wrong passage or wrong count | 12 | 21.8% | 20ed2275 (passage count): answers 6, full cache answers 4 | Keep more tokens at 2 bits for retrieval-like content; this is the best setting on these tasks at 6% |
+| Code line differs from the reference | 11 | 20.0% | 52b05f3e (LCC): a different next line | Keep the last part of the file at full precision |
+| Wrong label or answer in a few-shot task | 9 | 16.4% | e55a65ad (TREC): wrong question class | Protect the few-shot examples closest to the question from eviction |
+| States that the answer is not in the document | 1 | 1.8% | 18576b9e (Qasper): "unanswerable" against "22,880 users." | Fall back to the full cache when the model declines to answer |
+| **Total** | **55** | **100%** | | |
+
+- **Top three causes:** a fact needed for a multi-hop question was dropped (40%); a passage or item needed for exact retrieval or counting was dropped (22%); and code completion changed (20%).
+- **The failures are balanced by gains.** 52 other records score at least 0.25 higher than the full cache, which is why the mean difference of −1.09 is not detected as a loss. Compression changes individual answers in both directions.
+- **By task, the largest mean loss is on passage retrieval** (−18.0 points), then TriviaQA (−4.7) and TREC (−4.0).
+- **When the system should not be used:** for exact retrieval or counting over a whole document at budgets under 10%; when the first answer must start within about a second, since compression adds about 4 seconds per document; for a document that is asked only one question, where that cost is not shared; and for documents above 64,000 tokens on a 32 GB GPU.
+
+## B.4 Reproducibility checklist
+
+| **Item** | **Where it lives** | **Done** |
+|----|----|----|
+| Pinned environment or lockfile | requirements.txt (torch 2.7.1, transformers 5.2.0, kvpress 0.5.5); Data_pipeline/airflow/Dockerfile for the pipeline | Partly: three packages are pinned, two are not, and there is no lockfile |
+| Seeds recorded for every reported run | Split seed 42 in Data_pipeline/processed_longbench/manifest.json; seeds of the planted-fact documents and of the bootstrap in the scripts; generation is greedy and uses no seed | Yes |
+| Experiment tracking: configuration, metrics, artifacts per run | One .jsonl file of per-record rows and one .summary.json with arguments, GPU and scores per run, under results/ and members/*/results/; lab logs under members/*/experiments | Yes, as files; no tracking server is used |
+| Dataset versioning | manifest.json with the pipeline version, SHA-256 of the validation file, split ID lists; Snowflake tables loaded by the DAG | Yes |
+| Documented hardware and run time | GPU name in every summary file; seconds and peak memory per record; Section 2.4 | Yes |
+| README runnable by someone outside the team | README.md, harness/TOOLS.md, Data_pipeline/airflow/README.md | Written; not yet run by anyone outside the team |
+| External team run report | None | No: no external team has run the code. Within the team, each member ran the shared tools from the instructions without the author present |
+
+# Appendix C: Individual Contributions
+
+The counts are from Linear (issues marked Done in the project between October 8 and December 6, 2026) and from GitHub (pull requests merged into main). Two notes on reading them. Most result files came back from the lab GPU as archives and were added to the repository in pull requests opened by Anees, so the pull-request count understates the other members; the runs are credited to the member who ran them. Some Linear issues were created and closed on the same day to record work already done.
+
+| **Member** | **Issues closed (semester)** | **Main labels** | **Key artifacts (pull requests)** |
+|----|----|----|----|
+| Anees Saheba Guddi | 16 | Analysis, Method, Report | [#47](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/47), [#54](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/54), [#115](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/115), [#151](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/151) |
+| Samruddhi Chitnis | 10 | Data, Infra | [#155](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/155), [#100](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/100), [#134](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/134) |
+| Vedant Vilas Vartak | 5 | Method, Quantization | [#127](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/127), [#84](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/84), [#80](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/80) |
+| Manjot Kaur | 31 | Report, Combination, Method (22 unlabelled RDKV and hybrid tasks) | [#63](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/63), [#102](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/102), [#125](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/125), [#149](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/149) |
+| Charvee Pragnesh Saraiya | 12 | Baseline, Analysis | [#94](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/94), [#126](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/126), [#129](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/129), [#143](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/143) |
+
+## Member 1: Anees Saheba Guddi
+
+**What I built.** I built the shared evaluation harness ([#47](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/47)): the loader, the LongBench scorer and the runner that every kvpress method plugs into. I reproduced RestoreKV and added 4-bit and 2-bit storage to it ([#54](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/54)), which became the hybrid. For the review questions I built the packed cache store, the serving driver, the many-questions runner and the adaptive rule ([#107](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/107), [#115](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/115)), ran the adaptive experiments, and wrote the comparison scripts with paired bootstrap intervals ([#86](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/86)). I moved the data pipeline into an Airflow DAG that loads Snowflake ([#151](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/151)). I checked every result file against its raw rows before merging and assembled this report.
+
+**What I learned that I could not do in September.** [To be written by Anees.]
+
+**What I would do differently.** [To be written by Anees.]
+
+## Member 2: Samruddhi Chitnis
+
+**What I built.** I built the data pipeline: the LongBench download, the cleaning rules and their log, the data-quality index, prompt building, tokenization and the 800-record validation split, with the exploratory analysis in Section 3. I implemented the TriAttention press with its calibration and self-test scripts under members/samruddhi, ran it in five rounds from a Windows setup without FlashAttention to the lab Docker image, and recalibrated it on train-split documents when the first calibration turned out to break the authors' guidance ([#134](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/134)). I ran all long-document experiments at 32K, 48K and 64K on the lab RTX 5090, including the hybrids, TurboQuant, ResidualKV and a second TriAttention calibration ([#155](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/155)).
+
+**What I learned that I could not do in September.** [To be written by Samruddhi.]
+
+**What I would do differently.** [To be written by Samruddhi.]
+
+## Member 3: Vedant Vilas Vartak
+
+**What I built.** I implemented TurboQuant from the paper as a tested Python package under members/vedant/src/turboquant: the rotation, the Lloyd–Max codebooks, the QJL key residual, mixed bit-widths and the kvpress adapter. I ran nine fixed settings and one adaptive experiment on the RTX 5090 ([#84](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/84)). I built a per-layer bit allocator and found that it chose 3-bit QJL for all 32 layers, so it gave no gain over the uniform setting. For the serving question I ran the timing, unpack-once, hybrid and capacity measurements with a validated driver under members/vedant/serving, and the ResidualKV timing ([#127](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/127)). I also reviewed the final report against the rubric.
+
+**What I learned that I could not do in September.** [To be written by Vedant.]
+
+**What I would do differently.** [To be written by Vedant.]
+
+## Member 4: Manjot Kaur
+
+**What I built.** I re-implemented RDKV as a kvpress press from the paper, because no official code is public, with CPU unit tests and harness flags for smaller and multiple GPUs ([#63](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/63), [#87](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/87)). I ran RDKV on all 800 validation records at four ratios on a rented RTX 5090 ([#102](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/102)). I reviewed the packed storage for RDKV's mixed bit-widths and ran all hybrid experiments at matched bytes, 31 runs at 5%, 10% and 20% budgets, which are the basis of Section 4.8.1 ([#125](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/125), [#149](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/149)). I also worked on the exploratory data analysis, Workbook 1 and the progress presentations, and set up the team's Linear plan.
+
+**What I learned that I could not do in September.** [To be written by Manjot.]
+
+**What I would do differently.** [To be written by Manjot.]
+
+## Member 5: Charvee Pragnesh Saraiya
+
+**What I built.** I ran ResidualKV on the 800 validation records at four ratios with the authors' pipeline, using my configurations and a runner that feeds it the team's records, prompts and scorer ([#94](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/94)). I built and fixed the ResidualKV runner for planted-fact documents, which appends each question token by token as the authors' code requires ([#117](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/117), [#126](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/126)). For the review question on reuse I ran the many-questions experiments: 16 questions per document at 16K and 32K, real LongBench documents with several questions, and smaller budgets down to 2.5% ([#129](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/129), [#141](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/141), [#143](https://github.com/samruddhichitnis02/298a-kv-cache-compression/pull/143)), which are the basis of Section 4.8.4.
+
+**What I learned that I could not do in September.** [To be written by Charvee.]
+
+**What I would do differently.** [To be written by Charvee.]

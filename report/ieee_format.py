@@ -68,7 +68,12 @@ Eviction with 4-bit storage at 10% of the bytes
 Score by kind of document at 64K with more tokens kept
 Other methods on long documents
 Location of code and data
-Repository layout""".split("\n")
+Repository layout
+Benchmark table
+Ablation table
+Failure taxonomy
+Reproducibility checklist
+Individual contribution record""".split("\n")
 
 
 def roman(n):
