@@ -152,7 +152,7 @@
 
 \[76\] M. Bachmann, “RapidFuzz: Rapid fuzzy string matching,” GitHub repository.
 
-\[77\] “LKV,” arXiv:2605.06676, 2026 (full-cache LongBench scores for Llama-3.1-8B-Instruct, Table 8).
+\[77\] E. Zhou, Y. Hao, C. Wang, R. Zhang, D. Huang, J. Guo, X. Hu, Z. Du, Q. Guo, and Y. Chen, “LKV: End-to-end learning of head-wise budgets and token selection for LLM KV cache eviction,” arXiv:2605.06676, 2026 (full-cache LongBench scores for Llama-3.1-8B-Instruct, Table 8).
 
 \[78\] Apache Software Foundation, “Apache Airflow,” software, version 2.10, airflow.apache.org.
 

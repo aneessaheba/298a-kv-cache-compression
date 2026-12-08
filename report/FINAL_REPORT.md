@@ -1616,7 +1616,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
 \[76\] M. Bachmann, “RapidFuzz: Rapid fuzzy string matching,” GitHub repository.
 
-\[77\] “LKV,” arXiv:2605.06676, 2026 (full-cache LongBench scores for Llama-3.1-8B-Instruct, Table 8).
+\[77\] E. Zhou, Y. Hao, C. Wang, R. Zhang, D. Huang, J. Guo, X. Hu, Z. Du, Q. Guo, and Y. Chen, “LKV: End-to-end learning of head-wise budgets and token selection for LLM KV cache eviction,” arXiv:2605.06676, 2026 (full-cache LongBench scores for Llama-3.1-8B-Instruct, Table 8).
 
 \[78\] Apache Software Foundation, “Apache Airflow,” software, version 2.10, airflow.apache.org.
 
