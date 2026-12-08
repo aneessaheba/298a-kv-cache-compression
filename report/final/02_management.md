@@ -107,7 +107,7 @@ The main resource is GPU memory. Llama-3.1-8B in 16-bit precision needs 16 GB fo
 | **Resource** | **Specification** | **Cost** | **Use and justification** |
 |----|----|----|----|
 | GPU (primary) | NVIDIA RTX 5090, 32 GB, university lab, Docker | $0 (university provided) | All timed runs and most accuracy runs. 32 GB is the smallest memory that holds the 16 GB model and a full 64,000-token cache |
-| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | Billed per hour of use | Hybrid runs at matched bytes. The same GPU model as the lab, so results are comparable when lab sessions are full |
+| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | About $20 in total (estimate): 23 GPU-hours of recorded run time, 20.7 for the 31 hybrid runs and 2.5 for RDKV, plus setup, at a typical on-demand price of about $0.70 per hour. The invoice is not in the project records | RDKV runs and hybrid runs at matched bytes. The same GPU model as the lab, so results are comparable when lab sessions are full |
 | Workstations | Team laptops | $0 | Coding, analysis, writing. No GPU work is done on them |
 | Storage | GitHub, Google Drive, lab disk (about 1 GB of data, 16 GB of weights) | $0 | Code, results, archives. Free tiers are enough for about 1 GB of data |
 | Cloud warehouse | Snowflake trial account | $0 (trial credits) | Warehouse (Section 3.1). Chosen because it loads directly from Airflow and is queried in SQL |
