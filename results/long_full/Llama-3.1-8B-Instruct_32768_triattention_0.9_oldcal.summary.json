@@ -1,0 +1,30 @@
+{
+  "args": {
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "length": 32768,
+    "data_dir": "/work/repo/data/needles",
+    "press": "triattention",
+    "compression_ratio": 0.9,
+    "tasks": "single,multikey,multivalue,multiquery",
+    "per_task": null,
+    "pack_bits": null,
+    "memory_budget": null,
+    "chunk_prefill": null,
+    "compress_with_first_question": false,
+    "triattention_stats": null,
+    "output_dir": "results/long_full",
+    "out_tag": "_oldcal"
+  },
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "code_commit": null,
+  "n_documents": 80,
+  "oom": 0,
+  "scores": {
+    "multikey": 40.0,
+    "multiquery": 27.5,
+    "multivalue": 6.25,
+    "single": 60.0,
+    "average": 33.44
+  }
+}
