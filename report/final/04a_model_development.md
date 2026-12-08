@@ -45,7 +45,7 @@ Three of our models extend the published methods. (1) **RestoreKV with quantizat
 
 *Written by: Anees Saheba Guddi; each method row by its owner*
 
-The kvpress methods (RestoreKV, TurboQuant, TriAttention and RDKV) run through one shared harness, harness/run_longbench.py \[R1\], which loads the prepared split, separates document from question, applies the selected compression method, generates the answer greedily, scores it with the shared LongBench metrics and writes one result row per record (Figure 5). It resumes after interruptions by skipping saved records and records out-of-memory failures instead of crashing. ResidualKV runs through the authors' Hugging Face pipeline with a runner that reads the same records, applies the same prompt templates and scorer, and writes results in the same format.
+The kvpress methods (RestoreKV, TurboQuant, TriAttention and RDKV) run through one shared harness, harness/run_longbench.py \[80\], which loads the prepared split, separates document from question, applies the selected compression method, generates the answer greedily, scores it with the shared LongBench metrics and writes one result row per record (Figure 5). It resumes after interruptions by skipping saved records and records out-of-memory failures instead of crashing. ResidualKV runs through the authors' Hugging Face pipeline with a runner that reads the same records, applies the same prompt templates and scorer, and writes results in the same format.
 
 ![](figures/workbook2/fig5_arch.png){width=6.25in}
 
@@ -91,7 +91,7 @@ All five models address the same problem: keeping answer quality on long documen
 
 *Written by: Anees Saheba Guddi, Charvee Pragnesh Saraiya, Vedant Vilas Vartak*
 
-The quality metrics below were committed in Workbook 1 and implemented in the shared scorer, harness/longbench.py, in commit 0063a42 on October 22, 2026, and the computed cache size in commit eef2ded the same day \[R1\], before any method results existed. The out-of-memory counter was added on November 5 (commit 24b01d3), when the first long-prompt failures appeared; it measures feasibility, not answer quality, and is reported separately. Each task uses its official LongBench metric, and every method is scored by the same code. Records are scored from 0 to 1; per-task means and the macro average are reported on a 0–100 scale.
+The quality metrics below were committed in Workbook 1 and implemented in the shared scorer, harness/longbench.py, in commit 0063a42 on October 22, 2026, and the computed cache size in commit eef2ded the same day \[80\], before any method results existed. The out-of-memory counter was added on November 5 (commit 24b01d3), when the first long-prompt failures appeared; it measures feasibility, not answer quality, and is reported separately. Each task uses its official LongBench metric, and every method is scored by the same code. Records are scored from 0 to 1; per-task means and the macro average are reported on a 0–100 scale.
 
 | **Metric** | **Why this metric** | **Benchmark or split it is measured on** | **Committed on** |
 |----|----|----|----|

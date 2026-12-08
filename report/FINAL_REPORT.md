@@ -390,7 +390,7 @@ Lab time was the binding constraint: the lab GPU is shared, runs must be started
 
 Our project measures how much a large language model loses when its key–value (KV) cache is compressed, so the data must be long documents with questions and reference answers. We use LongBench v1 \[1\], the standard long-context benchmark, and RULER \[2\] as a synthetic stress test. The process has six stages (Figure 1): (1) collect the raw LongBench archive and keep its checksum; (2) validate and clean it with explicit rules, logging how many rows each rule removes; (3) transform each record into the exact prompt the model sees, using the benchmark's official templates, the Llama-3.1 tokenizer and a 32,000-token cap; (4) split the cleaned pool into a fixed train / calibration set and task-balanced validation and test sets with a recorded seed; (5) run every method through one shared harness that separates the compressible document from the protected question; and (6) store each run as one JSONL row per record with its prediction, score and memory measurements.
 
-All five methods compress the cache of the same pretrained model, so no method trains the backbone. The data is therefore split three ways (Section 3.5): a **train / calibration** split of 2,131 records, reserved for calibrating method statistics and never evaluated on (TriAttention's main calibration and the fitting runs of the adaptive rule now use it; see Section 3.5); a **validation** split of 800 records, used for every 298A comparison; and a **test** split of 800 records, held out for the 298B final evaluation. Collection and cleaning are implemented in Data_pipeline/Scripts/01_LongBench_EDA.ipynb and 02_LongBench_Data_Preprocessing.ipynb, the splits in 03_make_test_split.py, and the data warehouse in 04_build_warehouse.py \[R2\]. The prepared JSONL files are too large for Git and are shared as a checksummed archive; the repository stores the manifest, cleaning log, quality report and split ID lists.
+All five methods compress the cache of the same pretrained model, so no method trains the backbone. The data is therefore split three ways (Section 3.5): a **train / calibration** split of 2,131 records, reserved for calibrating method statistics and never evaluated on (TriAttention's main calibration and the fitting runs of the adaptive rule now use it; see Section 3.5); a **validation** split of 800 records, used for every 298A comparison; and a **test** split of 800 records, held out for the 298B final evaluation. Collection and cleaning are implemented in Data_pipeline/Scripts/01_LongBench_EDA.ipynb and 02_LongBench_Data_Preprocessing.ipynb, the splits in 03_make_test_split.py, and the data warehouse in 04_build_warehouse.py \[81\]. The prepared JSONL files are too large for Git and are shared as a checksummed archive; the repository stores the manifest, cleaning log, quality report and split ID lists.
 
 ![](figures/workbook2/fig1_pipeline.png)
 
@@ -513,7 +513,7 @@ Truncation affects 88 of 3,731 prompts (79 NarrativeQA, 6 RepoBench-P, 3 GovRepo
 
 *Written by: Anees Saheba Guddi, Samruddhi Chitnis; calibration pool by Vedant Vilas Vartak*
 
-We prepare three fixed splits from the 3,731 transformed records, all stored as ID lists under version control in Data_pipeline/processed_longbench/ (train_ids.json, dev_ids.json, test_ids.json) \[R2\]. Validation and test are stratified by task (50 records per task) with seed 42; the train / calibration split is the remaining 2,131 records in their natural task proportions. The prepared validation file is also pinned by its SHA-256 (fc9d8649…32bb1b7a47c), so any change to it is detectable.
+We prepare three fixed splits from the 3,731 transformed records, all stored as ID lists under version control in Data_pipeline/processed_longbench/ (train_ids.json, dev_ids.json, test_ids.json) \[81\]. Validation and test are stratified by task (50 records per task) with seed 42; the train / calibration split is the remaining 2,131 records in their natural task proportions. The prepared validation file is also pinned by its SHA-256 (fc9d8649…32bb1b7a47c), so any change to it is detectable.
 
 | **Split** | **Rows** | **% of total** | **Stratified on** | **Leakage check and result** |
 |----|----|----|----|----|
@@ -617,7 +617,7 @@ Three of our models extend the published methods. (1) **RestoreKV with quantizat
 
 *Written by: Anees Saheba Guddi; each method row by its owner*
 
-The kvpress methods (RestoreKV, TurboQuant, TriAttention and RDKV) run through one shared harness, harness/run_longbench.py \[R1\], which loads the prepared split, separates document from question, applies the selected compression method, generates the answer greedily, scores it with the shared LongBench metrics and writes one result row per record (Figure 5). It resumes after interruptions by skipping saved records and records out-of-memory failures instead of crashing. ResidualKV runs through the authors' Hugging Face pipeline with a runner that reads the same records, applies the same prompt templates and scorer, and writes results in the same format.
+The kvpress methods (RestoreKV, TurboQuant, TriAttention and RDKV) run through one shared harness, harness/run_longbench.py \[80\], which loads the prepared split, separates document from question, applies the selected compression method, generates the answer greedily, scores it with the shared LongBench metrics and writes one result row per record (Figure 5). It resumes after interruptions by skipping saved records and records out-of-memory failures instead of crashing. ResidualKV runs through the authors' Hugging Face pipeline with a runner that reads the same records, applies the same prompt templates and scorer, and writes results in the same format.
 
 ![](figures/workbook2/fig5_arch.png)
 
@@ -663,7 +663,7 @@ All five models address the same problem: keeping answer quality on long documen
 
 *Written by: Anees Saheba Guddi, Charvee Pragnesh Saraiya, Vedant Vilas Vartak*
 
-The quality metrics below were committed in Workbook 1 and implemented in the shared scorer, harness/longbench.py, in commit 0063a42 on October 22, 2026, and the computed cache size in commit eef2ded the same day \[R1\], before any method results existed. The out-of-memory counter was added on November 5 (commit 24b01d3), when the first long-prompt failures appeared; it measures feasibility, not answer quality, and is reported separately. Each task uses its official LongBench metric, and every method is scored by the same code. Records are scored from 0 to 1; per-task means and the macro average are reported on a 0–100 scale.
+The quality metrics below were committed in Workbook 1 and implemented in the shared scorer, harness/longbench.py, in commit 0063a42 on October 22, 2026, and the computed cache size in commit eef2ded the same day \[80\], before any method results existed. The out-of-memory counter was added on November 5 (commit 24b01d3), when the first long-prompt failures appeared; it measures feasibility, not answer quality, and is reported separately. Each task uses its official LongBench metric, and every method is scored by the same code. Records are scored from 0 to 1; per-task means and the macro average are reported on a 0–100 scale.
 
 | **Metric** | **Why this metric** | **Benchmark or split it is measured on** | **Committed on** |
 |----|----|----|----|
@@ -1570,7 +1570,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
 \[5\] J.-H. Kim et al., “KVzip: Query-Agnostic KV Cache Compression with Context Reconstruction,” arXiv:2505.23416, 2025.
 
-\[6\] NVIDIA, “kvpress: LLM KV cache compression made easy,” GitHub repository, version 0.5.5.
+\[6\] NVIDIA, “kvpress: LLM KV cache compression made easy,” GitHub repository, version 0.5.5, 2025. [Online]. Available: https://github.com/NVIDIA/kvpress. Accessed: Dec. 7, 2026.
 
 \[7\] Z. Liu et al., “KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache,” arXiv:2402.02750, 2024.
 
@@ -1702,7 +1702,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
 \[71\] S. Mangrulkar et al., “PEFT: State-of-the-art Parameter-Efficient Fine-Tuning methods,” GitHub repository, 2022.
 
-\[72\] D. R. Hipp et al., “SQLite,” software, sqlite.org.
+\[72\] D. R. Hipp et al., “SQLite,” software. [Online]. Available: https://sqlite.org. Accessed: Dec. 7, 2026.
 
 \[73\] T. Gebru et al., “Datasheets for Datasets,” arXiv:1803.09010, 2018.
 
@@ -1710,17 +1710,17 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
 \[75\] V. I. Levenshtein, “Binary Codes Capable of Correcting Deletions, Insertions, and Reversals,” Soviet Physics Doklady, vol. 10, no. 8, 1966.
 
-\[76\] M. Bachmann, “RapidFuzz: Rapid fuzzy string matching,” GitHub repository.
+\[76\] M. Bachmann, “RapidFuzz: Rapid fuzzy string matching,” GitHub repository. [Online]. Available: https://github.com/rapidfuzz/RapidFuzz. Accessed: Dec. 7, 2026.
 
 \[77\] E. Zhou, Y. Hao, C. Wang, R. Zhang, D. Huang, J. Guo, X. Hu, Z. Du, Q. Guo, and Y. Chen, “LKV: End-to-end learning of head-wise budgets and token selection for LLM KV cache eviction,” arXiv:2605.06676, 2026 (full-cache LongBench scores for Llama-3.1-8B-Instruct, Table 8).
 
-\[78\] Apache Software Foundation, “Apache Airflow,” software, version 2.10, airflow.apache.org.
+\[78\] Apache Software Foundation, “Apache Airflow,” software, version 2.10, 2024. [Online]. Available: https://airflow.apache.org. Accessed: Dec. 7, 2026.
 
-\[79\] Snowflake Inc., “Snowflake,” cloud data platform, snowflake.com.
+\[79\] Snowflake Inc., “Snowflake,” cloud data platform. [Online]. Available: https://www.snowflake.com. Accessed: Dec. 7, 2026.
 
-\[R1\] Team 6, team repository samruddhichitnis02/298a-kv-cache-compression, main branch as of December 7, 2026 (shared harness, scorer, all five methods, result files and report sources).
+\[80\] Team 6, “298a-kv-cache-compression,” GitHub repository, main branch, Dec. 7, 2026 (shared harness, scorer, all five methods, result files and report sources). [Online]. Available: https://github.com/samruddhichitnis02/298a-kv-cache-compression
 
-\[R2\] Team 6, Data_pipeline notebooks and scripts; processed_longbench/manifest.json, cleaning_log.csv, dqi_before_after.csv, dev_ids.json, train_ids.json, test_ids.json; 03_make_test_split.py, 04_build_warehouse.py and the airflow folder.
+\[81\] Team 6, “Data pipeline notebooks and scripts,” in \[80\], folder Data_pipeline, 2026: processed_longbench/manifest.json, cleaning_log.csv, dqi_before_after.csv, dev_ids.json, train_ids.json, test_ids.json; 03_make_test_split.py, 04_build_warehouse.py and the airflow folder.
 
 # Appendix A: Code and Data
 

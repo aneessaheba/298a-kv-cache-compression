@@ -10,7 +10,7 @@
 
 \[5\] J.-H. Kim et al., “KVzip: Query-Agnostic KV Cache Compression with Context Reconstruction,” arXiv:2505.23416, 2025.
 
-\[6\] NVIDIA, “kvpress: LLM KV cache compression made easy,” GitHub repository, version 0.5.5.
+\[6\] NVIDIA, “kvpress: LLM KV cache compression made easy,” GitHub repository, version 0.5.5, 2025. [Online]. Available: https://github.com/NVIDIA/kvpress. Accessed: Dec. 7, 2026.
 
 \[7\] Z. Liu et al., “KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache,” arXiv:2402.02750, 2024.
 
@@ -142,7 +142,7 @@
 
 \[71\] S. Mangrulkar et al., “PEFT: State-of-the-art Parameter-Efficient Fine-Tuning methods,” GitHub repository, 2022.
 
-\[72\] D. R. Hipp et al., “SQLite,” software, sqlite.org.
+\[72\] D. R. Hipp et al., “SQLite,” software. [Online]. Available: https://sqlite.org. Accessed: Dec. 7, 2026.
 
 \[73\] T. Gebru et al., “Datasheets for Datasets,” arXiv:1803.09010, 2018.
 
@@ -150,14 +150,14 @@
 
 \[75\] V. I. Levenshtein, “Binary Codes Capable of Correcting Deletions, Insertions, and Reversals,” Soviet Physics Doklady, vol. 10, no. 8, 1966.
 
-\[76\] M. Bachmann, “RapidFuzz: Rapid fuzzy string matching,” GitHub repository.
+\[76\] M. Bachmann, “RapidFuzz: Rapid fuzzy string matching,” GitHub repository. [Online]. Available: https://github.com/rapidfuzz/RapidFuzz. Accessed: Dec. 7, 2026.
 
 \[77\] E. Zhou, Y. Hao, C. Wang, R. Zhang, D. Huang, J. Guo, X. Hu, Z. Du, Q. Guo, and Y. Chen, “LKV: End-to-end learning of head-wise budgets and token selection for LLM KV cache eviction,” arXiv:2605.06676, 2026 (full-cache LongBench scores for Llama-3.1-8B-Instruct, Table 8).
 
-\[78\] Apache Software Foundation, “Apache Airflow,” software, version 2.10, airflow.apache.org.
+\[78\] Apache Software Foundation, “Apache Airflow,” software, version 2.10, 2024. [Online]. Available: https://airflow.apache.org. Accessed: Dec. 7, 2026.
 
-\[79\] Snowflake Inc., “Snowflake,” cloud data platform, snowflake.com.
+\[79\] Snowflake Inc., “Snowflake,” cloud data platform. [Online]. Available: https://www.snowflake.com. Accessed: Dec. 7, 2026.
 
-\[R1\] Team 6, team repository samruddhichitnis02/298a-kv-cache-compression, main branch as of December 7, 2026 (shared harness, scorer, all five methods, result files and report sources).
+\[80\] Team 6, “298a-kv-cache-compression,” GitHub repository, main branch, Dec. 7, 2026 (shared harness, scorer, all five methods, result files and report sources). [Online]. Available: https://github.com/samruddhichitnis02/298a-kv-cache-compression
 
-\[R2\] Team 6, Data_pipeline notebooks and scripts; processed_longbench/manifest.json, cleaning_log.csv, dqi_before_after.csv, dev_ids.json, train_ids.json, test_ids.json; 03_make_test_split.py, 04_build_warehouse.py and the airflow folder.
+\[81\] Team 6, “Data pipeline notebooks and scripts,” in \[80\], folder Data_pipeline, 2026: processed_longbench/manifest.json, cleaning_log.csv, dqi_before_after.csv, dev_ids.json, train_ids.json, test_ids.json; 03_make_test_split.py, 04_build_warehouse.py and the airflow folder.
