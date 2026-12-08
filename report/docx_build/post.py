@@ -15,9 +15,16 @@ for it in zi.infolist():
         s,n=re.subn(r'<w:tbl>.*?</w:tbl>',tbl,s,flags=re.S)
         def para(m):
             p=m.group(0)
-            if '<w:drawing>' not in p or '<w:tbl>' in p: return p
-            if '<w:pPr>' in p: return p.replace('<w:pPr>','<w:pPr><w:keepNext/><w:jc w:val="center"/>',1) if '<w:jc ' not in p else p
-            return re.sub(r'(<w:p(?: [^>]*)?>)',r'\1<w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr>',p,count=1)
+            if '<w:drawing>' not in p: return p
+            mm=re.search(r'<w:pPr>(.*?)</w:pPr>',p,flags=re.S)
+            if not mm:
+                return re.sub(r'(<w:p(?: [^>]*)?>)',r'\1<w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr>',p,count=1)
+            inner=mm.group(1)
+            if '<w:jc ' in inner: return p
+            ps=re.match(r'\s*(<w:pStyle [^>]*/>)?(.*)$',inner,flags=re.S)
+            new=(ps.group(1) or '')+'<w:keepNext/>'+ps.group(2)
+            new=new.replace('<w:rPr>','<w:jc w:val="center"/><w:rPr>',1) if '<w:rPr>' in new else new+'<w:jc w:val="center"/>'
+            return p[:mm.start(1)]+new+p[mm.end(1):]
         s=re.sub(r'<w:p(?: [^>]*)?>(?:(?!</w:p>).)*</w:p>',para,s,flags=re.S)
         print("tables",n, "TableText",s.count('"TableText"'))
         d=s.encode()
