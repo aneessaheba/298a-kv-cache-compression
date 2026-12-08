@@ -47,7 +47,7 @@ On top of the reproduction, we ran three extensions:
 | 11.4% (0.9) | 47.72 | 43.29 | −4.42 [−6.43, −2.38] | 41.61 | 32.64 |
 | 6.4% (0.95) | 47.72 | 36.13 | −11.58 [−13.90, −9.14] | 28.32 | 27.24 |
 
-- RestoreKV loses nothing significant down to about 21% memory.
+- RestoreKV shows no detected loss down to about 21% memory.
 - It beats KVzip, the same eviction without restore tokens, by:
   - +1.63 [+0.28, +3.03] at 0.8
   - +1.68 [+0.11, +3.30] at 0.9
@@ -75,7 +75,7 @@ Change from bf16 RestoreKV at the same memory:
 | 2-bit | +8.88 [+6.48, +11.12] | +1.40 [−0.72, +3.41] (not significant) |
 
 - Keeping more tokens at lower precision is clearly better than keeping few tokens in bf16.
-- 4-bit at 11.4% memory is within noise of the full cache (−0.38 [−1.78, +0.96]). 4-bit at 6.4% loses only −1.09 [−2.92, +0.74], also not significant.
+- 4-bit at 11.4% memory shows no detected difference from the full cache (−0.38 [−1.78, +0.96]). 4-bit at 6.4% loses only −1.09 [−2.92, +0.74], also not significant.
 - **4-bit is the better setting.** 2-bit is never better than 4-bit at the same memory (−1.62 [−3.44, +0.20] at 6.4%).
 - A likely reason 2-bit gains little at 11.4%: it keeps 53% of the tokens there, far outside the 2.5–25% keep range the released adapter was trained on. It also rounds every value to one of 4 levels.
 

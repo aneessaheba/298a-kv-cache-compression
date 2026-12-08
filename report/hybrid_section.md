@@ -29,7 +29,7 @@ Intervals are 95%, paired over the 400 records.
 - **4 bits or 2 bits is too close to call at 10%.** 4-bit is ahead for KVzip and RestoreKV and 2-bit for SnapKV and TriAttention, but for SnapKV and TriAttention the two hybrids are within 2 points of each other.
 - **TriAttention's train-split calibration scores lower than its first one here.** Eviction only drops by 3.30 (-6.02 to -0.50). With 4-bit the drop is 2.38 and with 2-bit 0.26, and both intervals include zero. The hybrid's gain over eviction holds under either calibration.
 
-## Finding 2: two hybrids match the uncompressed model at 10% of its memory
+## Finding 2: two hybrids show no detected difference from the uncompressed model at 10% of its memory
 
 | Setting | Cache size | Score | Minus uncompressed |
 |---|---|---|---|
@@ -44,8 +44,8 @@ Intervals are 95%, paired over the 400 records.
 
 The TurboQuant and ResidualKV rows are earlier runs restricted to the same 400 records. They are not at the 10% budget; they show where methods that quantize without dropping sit.
 
-- **KVzip and RestoreKV with 4-bit are level with the uncompressed model at a tenth of its memory.** Neither difference is distinguishable from zero. KVzip's 50.00 is not a gain over the full cache: the interval runs from -0.98 to +3.62.
-- **Quantization alone needs two to three times the memory for the same score.** 4-bit with nothing dropped loses nothing, but costs 31.3%. TurboQuant reaches the same score at 18.5%. The hybrids reach it at 10%.
+- **KVzip and RestoreKV with 4-bit show no detected difference from the uncompressed model at a tenth of its memory.** Neither difference is distinguishable from zero. KVzip's 50.00 is not a gain over the full cache: the interval runs from -0.98 to +3.62.
+- **Quantization alone needs two to three times the memory for the same score.** 4-bit with nothing dropped shows no detected loss, but costs 31.3%. TurboQuant reaches the same score at 18.5%. The hybrids reach it at 10%.
 - **Quantization alone cannot go below about 19%** with this scheme, because 2 bits is the floor and it already costs 1.7 points. Dropping pairs is the only way further down, which is why the two are worth combining.
 - **SnapKV, TriAttention and RDKV stay 5 to 7 points below the uncompressed model** even as hybrids. Quantization gives back part of what their eviction loses, not all of it.
 
