@@ -1570,7 +1570,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
 \[5\] J.-H. Kim et al., “KVzip: Query-Agnostic KV Cache Compression with Context Reconstruction,” arXiv:2505.23416, 2025.
 
-\[6\] NVIDIA, “kvpress: LLM KV cache compression made easy,” GitHub repository, version 0.5.5, 2025. [Online]. Available: https://github.com/NVIDIA/kvpress. Accessed: Dec. 7, 2026.
+\[6\] NVIDIA, “kvpress: LLM KV cache compression made easy,” GitHub repository, version 0.5.5. [Online]. Available: https://github.com/NVIDIA/kvpress. Accessed: Dec. 7, 2026.
 
 \[7\] Z. Liu et al., “KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache,” arXiv:2402.02750, 2024.
 
