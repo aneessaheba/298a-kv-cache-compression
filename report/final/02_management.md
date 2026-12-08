@@ -56,7 +56,7 @@ The project follows an iterative life cycle adapted from CRISP-DM. Phases 1 to 3
 
 **Communication and review.** The team met weekly, with extra working sessions before milestones. Tasks are tracked in Linear, with a dated update on the lead's issue each working day. Every change goes through a pull request. Result files returned from the lab GPU are checked against the raw rows before they are merged: record counts, record IDs, rescoring with the shared scorer, and measured cache size.
 
-**Risk handling.** If a method failed a gate, we recorded the failure and its cause instead of changing the benchmark. Two examples are in this report: TriAttention's first calibration broke the authors' guidance and was redone on the train split, and its lower scores are reported as the main result; RDKV's run at 64,000 tokens stopped with a driver error and is reported as missing.
+**Risk handling.** If a method failed a gate, we recorded the failure and its cause instead of changing the benchmark. Two examples are in this report: TriAttention's first calibration broke the authors' guidance and was redone on the train split, and its lower scores are reported as the main result; the RDKV and TurboQuant runs at 64,000 tokens stopped with a driver error and are reported as missing.
 
 ## 2.3 Project Organization Plan
 
@@ -78,7 +78,7 @@ The project follows an iterative life cycle adapted from CRISP-DM. Phases 1 to 3
 | 5.2 | Task-adaptive allocation | Analysis, rule, fitting and validation runs | Anees | Section 4.8.2 |
 | 5.3 | Serving measurements | Timing, unpack-once, capacity, ResidualKV timing | Vedant | Section 4.8.3 |
 | 5.4 | Many questions | Runner; needle and real-document runs | Charvee | Section 4.8.4 |
-| 5.5 | Long documents | 32K and 64K runs | Samruddhi | Section 4.8.5 |
+| 5.5 | Long documents | 32K, 48K and 64K runs | Samruddhi | Section 4.8.5 |
 | 6.0 | Reporting | Workbooks, comparison scripts, final report | All; Anees edits | This report |
 
 **Acceptance criteria.** A method is accepted for comparison only when it reports its cache size, its configuration and one result row per record under the common prompts and split. A result is accepted only when its raw rows reproduce its summary. A table or figure is accepted only when a script in the repository regenerates it from stored result files.

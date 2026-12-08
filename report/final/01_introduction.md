@@ -23,7 +23,7 @@
 - At equal measured bytes, dropping tokens and storing the rest at 4 bits beats dropping tokens alone for every method tested, by 4 to 10 points at a 10% budget, and by more at 5% (Section 4.8.1).
 - Task types differ in what they tolerate, and a per-content-type budget recovers 1 to 3 points at about 11% memory (Section 4.8.2).
 - A packed cache fits about eight times as many sessions on one GPU as the full cache, measured by filling the GPU (Section 4.8.3).
-- A cache compressed without seeing the question answers 16 questions as well as the full cache at 10% of the memory (Section 4.8.4), and holds on 32,000-token documents but loses 8 to 12 points at 64,000 (Section 4.8.5).
+- A cache compressed without seeing the question answers 16 questions as well as the full cache at 10% of the memory (Section 4.8.4). On 64,000-token documents, eviction alone loses 8 to 12 points at a 10% budget, and eviction with 4-bit storage matches the full cache at the same 10% of the bytes (Section 4.8.5).
 
 ## 1.2 Project Requirements
 
