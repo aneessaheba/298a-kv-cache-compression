@@ -15,7 +15,7 @@ REPORT = Path(__file__).resolve().parent
 REPO = REPORT.parent
 PARTS = ["00_front.md", "01_introduction.md", "02_management.md", "03_data_engineering.md",
          "04a_model_development.md", "04b_first_model.md", "04c_baseline.md", "04d_comparison.md",
-         "04e_extensions_intro.md", "SECTIONS", "04f_conclusion.md", "99_references.md"]
+         "04e_extensions_intro.md", "SECTIONS", "04f_conclusion.md", "99_references.md", "100_appendix.md"]
 # (file, number, who ran the experiments)
 SECTIONS = [("hybrid_section.md", "4.8.1", "Manjot Kaur"),
             ("task_adaptive_section.md", "4.8.2", "Anees Saheba Guddi"),

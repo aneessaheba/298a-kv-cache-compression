@@ -1,6 +1,6 @@
 ---
 title: "KV-Cache Optimization for Long-Context LLM Inference"
-subtitle: "Final Project Report · Team 6 · DATA 298A, MSADI Project I · Fall 2026"
+subtitle: "Final Project Report · Team 6 · DATA 298A Section 11, MSADI Project I · Fall 2026"
 date: "December 7, 2026"
 ---
 

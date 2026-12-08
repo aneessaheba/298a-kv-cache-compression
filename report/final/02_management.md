@@ -81,6 +81,21 @@ The project follows an iterative life cycle adapted from CRISP-DM. Phases 1 to 3
 | 5.5 | Long documents | 32K, 48K and 64K runs | Samruddhi | Section 4.8.5 |
 | 6.0 | Reporting | Workbooks, comparison scripts, final report | All; Anees edits | This report |
 
+**Dependencies and sequence.**
+
+| **Work package** | **Depends on** | **Why** |
+|----|----|----|
+| 2.0 Data pipeline | 1.0 | The model, the token cap and the task list decide how prompts are built |
+| 3.0 Harness and baseline | 2.0 | The loader reads the processed records and the split lists |
+| 4.1 to 4.5 Methods | 3.0 | Each method plugs into the harness and is compared with the baseline on the same records |
+| 2.2 Warehouse and orchestration | 2.0, 4.x | The warehouse loads every pipeline stage and the result rows |
+| 5.1, 5.3, 5.4, 5.5 Review runs | 4.x and the shared review tools | They need working methods, the packed store, the serving driver and the many-questions runner |
+| 5.2 Task-adaptive allocation | 4.x | It is fitted on the stored per-record results of the methods |
+| 5.5 Long documents, hybrid part | 5.1 | The hybrids are run at long lengths with the settings found in 5.1 |
+| 6.0 Reporting | All | Each section is written from verified result files |
+
+The order follows from these dependencies. Data comes first because nothing can run without fixed prompts and splits. The harness and the baseline gate come before any method, so that a wrong scorer or prompt is found once and not five times. The five methods then run in parallel, one owner each, which is where the team's size is used. The comparison waits for the results freeze so that every method is compared on the same day's code. The review tools were built by one person in two days before the review runs, so that the four owners could again work in parallel. The warehouse comes late because it loads the final result rows.
+
 **Acceptance criteria.** A method is accepted for comparison only when it reports its cache size, its configuration and one result row per record under the common prompts and split. A result is accepted only when its raw rows reproduce its summary. A table or figure is accepted only when a script in the repository regenerates it from stored result files.
 
 ## 2.4 Project Resource Requirements and Plan
@@ -89,14 +104,15 @@ The project follows an iterative life cycle adapted from CRISP-DM. Phases 1 to 3
 
 The main resource is GPU memory. Llama-3.1-8B in 16-bit precision needs 16 GB for weights, and its full cache needs about 2 GB at 16,000 tokens, 4.3 GB at 32,000 and 8.6 GB at 64,000 for one document. One 64,000-token document peaks at 28.7 GB on the 32 GB lab GPU, so 128,000 tokens does not fit.
 
-| **Resource** | **Specification** | **Cost** | **Use** |
+| **Resource** | **Specification** | **Cost** | **Use and justification** |
 |----|----|----|----|
-| GPU (primary) | NVIDIA RTX 5090, 32 GB, university lab, Docker | University provided | All timed runs and most accuracy runs |
-| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | Hourly rental | Hybrid runs at matched bytes |
-| Workstations | Team laptops | $0 | Coding, analysis, writing |
-| Storage | GitHub, Google Drive, lab disk (about 1 GB of data, 16 GB of weights) | $0 | Code, results, archives |
-| Cloud warehouse | Snowflake trial account | $0 | Warehouse (Section 3.1) |
-| Software | Python, PyTorch 2.7.1 with CUDA 12.8, Transformers 5.2.0, kvpress 0.5.5, PEFT, Apache Airflow 2.10, Docker | $0 (open source) | Implementation and evaluation |
+| GPU (primary) | NVIDIA RTX 5090, 32 GB, university lab, Docker | $0 (university provided) | All timed runs and most accuracy runs. 32 GB is the smallest memory that holds the 16 GB model and a full 64,000-token cache |
+| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | Billed per hour of use | Hybrid runs at matched bytes. The same GPU model as the lab, so results are comparable when lab sessions are full |
+| Workstations | Team laptops | $0 | Coding, analysis, writing. No GPU work is done on them |
+| Storage | GitHub, Google Drive, lab disk (about 1 GB of data, 16 GB of weights) | $0 | Code, results, archives. Free tiers are enough for about 1 GB of data |
+| Cloud warehouse | Snowflake trial account | $0 (trial credits) | Warehouse (Section 3.1). Chosen because it loads directly from Airflow and is queried in SQL |
+| Software | Python, PyTorch 2.7.1 with CUDA 12.8, Transformers 5.2.0, kvpress 0.5.5, PEFT, Apache Airflow 2.10, Docker | $0 (open source) | Implementation and evaluation. Versions are pinned to those of the lab image |
+| Model and data licenses | Llama 3.1 Community License; LongBench public release | $0 | Research use of the model weights and the benchmark |
 
 Lab time was the binding constraint: the lab GPU is shared, runs must be started in person, and nothing may be installed outside the Docker container. We therefore prepared every run as one command with a smoke test, and a full 800-record run of RestoreKV takes a little over two hours.
 
@@ -104,11 +120,31 @@ Lab time was the binding constraint: the lab GPU is shared, runs must be started
 
 *Written by: Anees Saheba Guddi*
 
+![](figures/schedule_gantt.png)
+
+*Figure 2.5a. Gantt chart of the project: tasks, dates, responsible members and status. All tasks of DATA 298A are done; the test-split evaluation is planned for spring 2027.*
+
+![](figures/schedule_pert.png)
+
+*Figure 2.5b. PERT chart: tasks with their duration in calendar days and their dependencies. The critical path is drawn with thick lines.*
+
+**Critical path.** The longest chain of dependent tasks is scope (A), data pipeline (B), shared harness (C), the five methods (E), the equal-memory comparison (F), the review tools (G), the long-document runs (H4) and the final report (J). A delay in any of these moves the report date. The baseline gate, the workbooks, the other four review runs and the cloud warehouse were not on it: each finished before the task that needed it and could slip by a few days without moving the report.
+
+**What a delay would do, and what happened.**
+
+- *Harness or baseline late:* all five methods start late, because none can be compared without them. The baseline gate was planned for November 2 and passed on November 7; the methods were developed against the harness in the meantime, so the freeze of November 13 held.
+- *One method late:* the comparison is published without it and the method is added afterwards. This happened for RDKV, whose results arrived on November 20 and were added to the comparison on November 24.
+- *A review run late:* its section of the report is written from what exists and the rest is listed as a limit. This happened for the long documents: the first run arrived on December 1 and the second on December 7, the last day, which used all the slack on the critical path.
+- *Lab GPU unavailable:* the runs move to a rented GPU of the same type, as was done for the hybrid runs.
+
+**Why the schedule was achievable.** The tasks on the critical path are short because no model is trained: the longest, the five methods, took 23 days with five people working in parallel. Each lab session was prepared as one command with a smoke test, so a session was not lost to setup. The three and a half weeks between the results freeze and the report were kept free in the plan and were enough for the review questions. All milestones below were met.
+
 | **Period** | **Milestone** | **Outcome** |
 |----|----|----|
 | September | Topic, literature review, environment | Project approved; lab access |
 | October 7 to 8 | Workbook 1; abstract presentation; pipeline demo | Submitted |
-| October 22 | Final lineup of five methods; shared harness; full-cache baseline | Baseline gate passed |
+| October 22 | Final lineup of five methods; shared harness | Harness merged |
+| November 7 | Full-cache baseline | Baseline gate passed |
 | November 11 | Workbook 2 | Submitted |
 | November 13 | Results freeze for the five methods | 34 runs of 800 records in the comparison |
 | November 19 | Progress report and presentation | Four review questions received |

@@ -1,6 +1,6 @@
 ---
 title: "KV-Cache Optimization for Long-Context LLM Inference"
-subtitle: "Final Project Report · Team 6 · DATA 298A, MSADI Project I · Fall 2026"
+subtitle: "Final Project Report · Team 6 · DATA 298A Section 11, MSADI Project I · Fall 2026"
 date: "December 7, 2026"
 ---
 
@@ -48,6 +48,33 @@ The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the da
 
 **Expected and delivered outcomes.** The project delivers a versioned data pipeline with a cloud warehouse, a shared evaluation harness, five method implementations, 79 stored result files with 48,800 scored records, and the analysis in Section 4.
 
+**Stakeholders and end users.**
+
+| **Stakeholder** | **Role** | **How the project affects them** |
+|----|----|----|
+| Platform engineers who serve language models on their own GPUs | Choose and operate the compression method | Learn which method keeps answer quality at a given memory, and how many sessions then fit on one GPU |
+| Application developers (document question answering, assistants over long files) | Build on the served model | Learn which methods keep answers unchanged, and which allow follow-up questions without compressing again |
+| End users of those applications | Ask questions about long documents | Wait time to the first answer and answer quality; more users served at the same cost |
+| Researchers on KV-cache compression | Use and extend the comparison | A reproducible protocol, stored result files and a packed store that counts real bytes |
+| Course instructor, teaching assistant and project advisor | Review and grade the work | Evidence for every claim: result files, scripts and tracked issues |
+| The project team | Builds and reports | Each member owns one method and one review question |
+
+**Constraints, assumptions and risks.**
+
+- *Constraints.* One shared 32 GB lab GPU, with runs started in person and nothing installed outside the Docker container. No budget for training, so only methods with released checkpoints or no training are used. Prompts are capped at 32,000 tokens in the main comparison. The final report is due on December 7.
+- *Assumptions.* LongBench scores with its official metrics represent answer quality. The released RestoreKV adapter and ResidualKV compressor behave as their papers describe. The 16-bit model is the reference for "no loss". Memory means the cache held for the document, not the model weights.
+
+| **Risk** | **Likelihood** | **Impact** | **Response** |
+|----|----|----|----|
+| A method has no usable public code | Medium | One method missing from the comparison | Happened for RDKV; re-implemented from the paper with unit tests and a fallback method named in advance |
+| A method's own pipeline needs different library versions | Medium | Results not comparable | Happened for ResidualKV; run in the authors' pipeline with a runner that uses our records, prompts and scorer |
+| A calibration or setup mistake inflates a result | Medium | Wrong conclusion | Happened for TriAttention; redone on the train split, and the lower scores are reported as the main result |
+| Long documents exceed GPU memory | High | Missing results | Chunked prefill and a 90% allocator limit; RDKV and TurboQuant at 64,000 tokens still did not fit and are reported as missing |
+| Limited lab time | High | Runs not finished | Every run prepared as one command with a smoke test; a rented GPU of the same type for the hybrid runs |
+| Choosing configurations on the validation split makes results optimistic | Certain | Overstated scores | Test split of 800 records untouched and reserved for DATA 298B |
+
+**Why the timeline was realistic.** No method needed training, because RestoreKV and ResidualKV come with released weights and the others need none. A full 800-record run takes about two hours on the lab GPU, so one lab session covers several configurations. All methods plug into one harness, so the pipeline, prompts and scorer were built once. The plan had two gates, the baseline within 2 points of published numbers and a results freeze on November 13, and left three and a half weeks before the report. That reserve is what absorbed the four review questions of November 19. Every milestone in Section 2.5 was met on its date.
+
 **Summary of results.**
 
 - The full-cache baseline scores 47.72 on 800 validation records, within 2 points of two published numbers (Section 4.6).
@@ -72,6 +99,39 @@ The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the da
 | F5 | A cache can be compressed once and reused for several questions | Met: many-questions runner (Section 4.8.4) |
 | F6 | Time to first token and decoding speed can be measured for any configuration | Met: serving driver (Section 4.8.3) |
 | F7 | The data pipeline validates its inputs and stops on a failed check | Met: 94 checks and a validation gate in the Airflow DAG (Section 3.1) |
+
+**Nonfunctional requirements**
+
+| **ID** | **Requirement** | **Measure** | **Status** |
+|----|----|----|----|
+| N1 | Reproducibility | Every table and figure of results is regenerated by a script from stored result files | Met: the generators were re-run on December 7 and no number changed |
+| N2 | Memory | Every run fits on one 32 GB GPU with no out-of-memory record | Met up to 32,000 tokens for all methods; at 64,000 tokens RDKV and TurboQuant did not fit |
+| N3 | Run time | A full 800-record run of one configuration finishes within one lab session | Met: a little over two hours for RestoreKV |
+| N4 | Traceability | Each result file records its method, setting and hardware, and each run has a log | Met |
+| N5 | Security | No access token or warehouse credential in the repository, logs or report | Met: tokens are entered at a hidden prompt; Snowflake uses a key pair held only in the Airflow connection |
+| N6 | Portability | Runs in the lab Docker image with pinned library versions | Met: PyTorch 2.7.1, Transformers 5.2.0, kvpress 0.5.5 |
+
+**Business requirements**
+
+| **ID** | **Stakeholder** | **Requirement, in their words** |
+|----|----|----|
+| B1 | Platform engineer | "I need to serve more long-document sessions on the GPUs I already have." |
+| B2 | Application developer | "Answers from the compressed cache must be as good as from the full cache." |
+| B3 | End user | "After my document is loaded, each answer should start as fast as before, and follow-up questions should work." |
+| B4 | Platform engineer | "The memory a method reports must be the memory it really uses." |
+| B5 | Researcher, instructor | "I must be able to re-run any number in the report." |
+
+**Success criteria and KPIs**
+
+| **KPI** | **Serves** | **What success means** | **Result** |
+|----|----|----|----|
+| Sessions per GPU | B1 | Several times more sessions than the full cache at the same document length | 96 to 100 against 12 at 8,000 tokens, about eight times (Section 4.8.3) |
+| Score loss at 10% of the cache or less | B2 | Loss not distinguishable from zero at 95% confidence | RestoreKV with 4-bit: −1.09 (−2.92 to +0.74) at 6.4% (Section 4.5) |
+| Decoding speed with a packed cache | B3 | Close to the full cache's tokens per second | 41.39 against 41.43 for 4-bit packing; 28 to 29 for KVzip and RestoreKV (Section 4.8.3) |
+| Questions answered from one cache | B3 | No loss over 16 questions without compressing again | Met at 10% of the memory (Section 4.8.4) |
+| Measured against reported cache size | B4 | Stored bytes within 0.1 points of the budget | 9.99% to 10.00% in the 10% runs, with one exception at 10.32% for RDKV (Section 4.8.1) |
+| Baseline reproduction | B5 | Within 2 points of a published score | 47.72 against 49.20 and 47.48 (Section 4.6) |
+| Pipeline checks passed | B5 | 100% | 94 of 94 local and 13 of 13 in Snowflake (Section 3.1) |
 
 **AI-powered requirements**
 
@@ -101,7 +161,7 @@ The project produces reports, a baseline, a development application for running 
 |----|----|----|----|
 | Workbook 1 | Report | Sections 1 and 2 of the project report | October 7, 2026 |
 | Abstract presentation and pipeline demo | Presentation, prototype | Project abstract; notebook that extracts, cleans and explores LongBench | October 8, 2026 |
-| Baseline and evaluation harness | Development application | Full-cache inference with per-record logging, validated against published numbers; one entry point for any method | October 22, 2026 |
+| Baseline and evaluation harness | Development application | Full-cache inference with per-record logging, validated against published numbers; one entry point for any method | Harness October 22, 2026; baseline gate passed November 7, 2026 |
 | Workbook 2 | Report | Sections 3 and 4.1 to 4.4 | November 11, 2026 |
 | Method implementations | Development application | RestoreKV, TurboQuant, TriAttention, ResidualKV and RDKV, with SnapKV and KVzip as baselines | November 13, 2026 (results frozen) |
 | Review extensions | Development application, data | Packed cache store, serving driver, many-questions runner, adaptive rule; runs for the four review questions | December 4, 2026 |
@@ -250,6 +310,21 @@ The project follows an iterative life cycle adapted from CRISP-DM. Phases 1 to 3
 | 5.5 | Long documents | 32K, 48K and 64K runs | Samruddhi | Section 4.8.5 |
 | 6.0 | Reporting | Workbooks, comparison scripts, final report | All; Anees edits | This report |
 
+**Dependencies and sequence.**
+
+| **Work package** | **Depends on** | **Why** |
+|----|----|----|
+| 2.0 Data pipeline | 1.0 | The model, the token cap and the task list decide how prompts are built |
+| 3.0 Harness and baseline | 2.0 | The loader reads the processed records and the split lists |
+| 4.1 to 4.5 Methods | 3.0 | Each method plugs into the harness and is compared with the baseline on the same records |
+| 2.2 Warehouse and orchestration | 2.0, 4.x | The warehouse loads every pipeline stage and the result rows |
+| 5.1, 5.3, 5.4, 5.5 Review runs | 4.x and the shared review tools | They need working methods, the packed store, the serving driver and the many-questions runner |
+| 5.2 Task-adaptive allocation | 4.x | It is fitted on the stored per-record results of the methods |
+| 5.5 Long documents, hybrid part | 5.1 | The hybrids are run at long lengths with the settings found in 5.1 |
+| 6.0 Reporting | All | Each section is written from verified result files |
+
+The order follows from these dependencies. Data comes first because nothing can run without fixed prompts and splits. The harness and the baseline gate come before any method, so that a wrong scorer or prompt is found once and not five times. The five methods then run in parallel, one owner each, which is where the team's size is used. The comparison waits for the results freeze so that every method is compared on the same day's code. The review tools were built by one person in two days before the review runs, so that the four owners could again work in parallel. The warehouse comes late because it loads the final result rows.
+
 **Acceptance criteria.** A method is accepted for comparison only when it reports its cache size, its configuration and one result row per record under the common prompts and split. A result is accepted only when its raw rows reproduce its summary. A table or figure is accepted only when a script in the repository regenerates it from stored result files.
 
 ## 2.4 Project Resource Requirements and Plan
@@ -258,14 +333,15 @@ The project follows an iterative life cycle adapted from CRISP-DM. Phases 1 to 3
 
 The main resource is GPU memory. Llama-3.1-8B in 16-bit precision needs 16 GB for weights, and its full cache needs about 2 GB at 16,000 tokens, 4.3 GB at 32,000 and 8.6 GB at 64,000 for one document. One 64,000-token document peaks at 28.7 GB on the 32 GB lab GPU, so 128,000 tokens does not fit.
 
-| **Resource** | **Specification** | **Cost** | **Use** |
+| **Resource** | **Specification** | **Cost** | **Use and justification** |
 |----|----|----|----|
-| GPU (primary) | NVIDIA RTX 5090, 32 GB, university lab, Docker | University provided | All timed runs and most accuracy runs |
-| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | Hourly rental | Hybrid runs at matched bytes |
-| Workstations | Team laptops | $0 | Coding, analysis, writing |
-| Storage | GitHub, Google Drive, lab disk (about 1 GB of data, 16 GB of weights) | $0 | Code, results, archives |
-| Cloud warehouse | Snowflake trial account | $0 | Warehouse (Section 3.1) |
-| Software | Python, PyTorch 2.7.1 with CUDA 12.8, Transformers 5.2.0, kvpress 0.5.5, PEFT, Apache Airflow 2.10, Docker | $0 (open source) | Implementation and evaluation |
+| GPU (primary) | NVIDIA RTX 5090, 32 GB, university lab, Docker | $0 (university provided) | All timed runs and most accuracy runs. 32 GB is the smallest memory that holds the 16 GB model and a full 64,000-token cache |
+| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | Billed per hour of use | Hybrid runs at matched bytes. The same GPU model as the lab, so results are comparable when lab sessions are full |
+| Workstations | Team laptops | $0 | Coding, analysis, writing. No GPU work is done on them |
+| Storage | GitHub, Google Drive, lab disk (about 1 GB of data, 16 GB of weights) | $0 | Code, results, archives. Free tiers are enough for about 1 GB of data |
+| Cloud warehouse | Snowflake trial account | $0 (trial credits) | Warehouse (Section 3.1). Chosen because it loads directly from Airflow and is queried in SQL |
+| Software | Python, PyTorch 2.7.1 with CUDA 12.8, Transformers 5.2.0, kvpress 0.5.5, PEFT, Apache Airflow 2.10, Docker | $0 (open source) | Implementation and evaluation. Versions are pinned to those of the lab image |
+| Model and data licenses | Llama 3.1 Community License; LongBench public release | $0 | Research use of the model weights and the benchmark |
 
 Lab time was the binding constraint: the lab GPU is shared, runs must be started in person, and nothing may be installed outside the Docker container. We therefore prepared every run as one command with a smoke test, and a full 800-record run of RestoreKV takes a little over two hours.
 
@@ -273,11 +349,31 @@ Lab time was the binding constraint: the lab GPU is shared, runs must be started
 
 *Written by: Anees Saheba Guddi*
 
+![](figures/schedule_gantt.png)
+
+*Figure 2.5a. Gantt chart of the project: tasks, dates, responsible members and status. All tasks of DATA 298A are done; the test-split evaluation is planned for spring 2027.*
+
+![](figures/schedule_pert.png)
+
+*Figure 2.5b. PERT chart: tasks with their duration in calendar days and their dependencies. The critical path is drawn with thick lines.*
+
+**Critical path.** The longest chain of dependent tasks is scope (A), data pipeline (B), shared harness (C), the five methods (E), the equal-memory comparison (F), the review tools (G), the long-document runs (H4) and the final report (J). A delay in any of these moves the report date. The baseline gate, the workbooks, the other four review runs and the cloud warehouse were not on it: each finished before the task that needed it and could slip by a few days without moving the report.
+
+**What a delay would do, and what happened.**
+
+- *Harness or baseline late:* all five methods start late, because none can be compared without them. The baseline gate was planned for November 2 and passed on November 7; the methods were developed against the harness in the meantime, so the freeze of November 13 held.
+- *One method late:* the comparison is published without it and the method is added afterwards. This happened for RDKV, whose results arrived on November 20 and were added to the comparison on November 24.
+- *A review run late:* its section of the report is written from what exists and the rest is listed as a limit. This happened for the long documents: the first run arrived on December 1 and the second on December 7, the last day, which used all the slack on the critical path.
+- *Lab GPU unavailable:* the runs move to a rented GPU of the same type, as was done for the hybrid runs.
+
+**Why the schedule was achievable.** The tasks on the critical path are short because no model is trained: the longest, the five methods, took 23 days with five people working in parallel. Each lab session was prepared as one command with a smoke test, so a session was not lost to setup. The three and a half weeks between the results freeze and the report were kept free in the plan and were enough for the review questions. All milestones below were met.
+
 | **Period** | **Milestone** | **Outcome** |
 |----|----|----|
 | September | Topic, literature review, environment | Project approved; lab access |
 | October 7 to 8 | Workbook 1; abstract presentation; pipeline demo | Submitted |
-| October 22 | Final lineup of five methods; shared harness; full-cache baseline | Baseline gate passed |
+| October 22 | Final lineup of five methods; shared harness | Harness merged |
+| November 7 | Full-cache baseline | Baseline gate passed |
 | November 11 | Workbook 2 | Submitted |
 | November 13 | Results freeze for the five methods | 34 runs of 800 records in the comparison |
 | November 19 | Progress report and presentation | Four review questions received |
@@ -1625,3 +1721,28 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 \[R1\] Team 6, team repository samruddhichitnis02/298a-kv-cache-compression, main branch as of December 7, 2026 (shared harness, scorer, all five methods, result files and report sources).
 
 \[R2\] Team 6, Data_pipeline notebooks and scripts; processed_longbench/manifest.json, cleaning_log.csv, dqi_before_after.csv, dev_ids.json, train_ids.json, test_ids.json; 03_make_test_split.py, 04_build_warehouse.py and the airflow folder.
+
+# Appendix A: Code and Data
+
+The code, the result files and the sources of this report are larger than 3 MB, so they are provided as a repository.
+
+| **Item** | **Location** |
+|----|----|
+| Code, result files, report sources | <https://github.com/samruddhichitnis02/298a-kv-cache-compression> (branch main) |
+| Task tracking | <https://linear.app/samruddhi-chitnis/project/kv-cache-optimization-team-6-b53104cbb094> |
+| Raw data | LongBench v1, public release on Hugging Face (zai-org/LongBench); downloaded by the scripts in Data_pipeline |
+| Processed data and splits | Rebuilt by the scripts in Data_pipeline; split ID lists and checksums are in the repository |
+| Cloud warehouse | Snowflake database TEAM6, schema LONGBENCH; loaded by the Airflow DAG in Data_pipeline/airflow |
+| Model weights | meta-llama/Llama-3.1-8B-Instruct on Hugging Face, under the Llama 3.1 Community License |
+
+**Where things are in the repository.**
+
+| **Folder** | **Content** |
+|----|----|
+| Data_pipeline | Extraction, cleaning, transformation, splits, warehouse, Airflow DAG |
+| harness | Shared loader, scorer, runners, packed cache store, serving driver, adaptive rule |
+| members | Each member's method code, run scripts and logs |
+| results | One result file per run, and the scripts that regenerate the comparison tables |
+| report | The sections and figures of this report and the script that assembles it |
+
+**To reproduce a table.** Clone the repository and run `python results/comparison/compare_methods.py`; it reads the stored result files and rewrites the comparison tables of Section 4.7. Running a method again needs a GPU with 32 GB and access to the model weights; `harness/TOOLS.md` gives one command per experiment.
