@@ -8,7 +8,7 @@ date: "December 7, 2026"
 
 | **Team member** | **Method owned** | **Main contributions to this report** |
 |----|----|----|
-| Anees Saheba Guddi (team lead) | RestoreKV | Shared harness, packed cache store, adaptive rule and its runs, comparison and statistics, cloud warehouse and Airflow pipeline; Sections 1, 2, 4.5 to 4.9 and editing |
+| Anees Saheba Guddi | RestoreKV | Shared harness, packed cache store, adaptive rule and its runs, comparison and statistics, cloud warehouse and Airflow pipeline; Sections 1, 2, 4.5 to 4.9 and editing |
 | Samruddhi Chitnis | TriAttention | Data pipeline, EDA and data quality; TriAttention runs and recalibration; long-document runs at 32K, 48K and 64K; Sections 3.1 to 3.6 |
 | Vedant Vilas Vartak | TurboQuant | TurboQuant implementation and bit allocator; serving driver, timing, capacity and ResidualKV timing runs (Section 4.8.3) |
 | Manjot Kaur | RDKV | RDKV re-implementation and packed storage review; all hybrid runs at matched bytes (Section 4.8.1) |
@@ -223,7 +223,7 @@ The project follows an iterative life cycle adapted from CRISP-DM. Phases 1 to 3
 
 **How the plan changed.** Workbook 1 listed eleven candidate methods spread over the team. On October 22 the team narrowed this to one method published in 2025 or 2026 per member, with SnapKV and KVzip as shared baselines, so that each method could be validated properly. After the progress report of November 19, the review asked four further questions, and the last two and a half weeks were re-planned as a sprint in which each question had one owner for the runs: hybrid at matched bytes (Manjot), task-adaptive allocation (Anees), serving measurements (Vedant), many questions (Charvee) and long documents (Samruddhi).
 
-**Communication and review.** The team met weekly, with extra working sessions before milestones. Tasks are tracked in Linear, with a dated update on the lead's issue each working day. Every change goes through a pull request. Result files returned from the lab GPU are checked against the raw rows before they are merged: record counts, record IDs, rescoring with the shared scorer, and measured cache size.
+**Communication and review.** The team met weekly, with extra working sessions before milestones. Tasks are tracked in Linear, with a dated update on the project's tracking issue each working day. Every change goes through a pull request. Result files returned from the lab GPU are checked against the raw rows before they are merged: record counts, record IDs, rescoring with the shared scorer, and measured cache size.
 
 **Risk handling.** If a method failed a gate, we recorded the failure and its cause instead of changing the benchmark. Two examples are in this report: TriAttention's first calibration broke the authors' guidance and was redone on the train split, and its lower scores are reported as the main result; the RDKV and TurboQuant runs at 64,000 tokens stopped with a driver error and are reported as missing.
 

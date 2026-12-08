@@ -8,7 +8,7 @@ date: "December 7, 2026"
 
 | **Team member** | **Method owned** | **Main contributions to this report** |
 |----|----|----|
-| Anees Saheba Guddi (team lead) | RestoreKV | Shared harness, packed cache store, adaptive rule and its runs, comparison and statistics, cloud warehouse and Airflow pipeline; Sections 1, 2, 4.5 to 4.9 and editing |
+| Anees Saheba Guddi | RestoreKV | Shared harness, packed cache store, adaptive rule and its runs, comparison and statistics, cloud warehouse and Airflow pipeline; Sections 1, 2, 4.5 to 4.9 and editing |
 | Samruddhi Chitnis | TriAttention | Data pipeline, EDA and data quality; TriAttention runs and recalibration; long-document runs at 32K, 48K and 64K; Sections 3.1 to 3.6 |
 | Vedant Vilas Vartak | TurboQuant | TurboQuant implementation and bit allocator; serving driver, timing, capacity and ResidualKV timing runs (Section 4.8.3) |
 | Manjot Kaur | RDKV | RDKV re-implementation and packed storage review; all hybrid runs at matched bytes (Section 4.8.1) |
