@@ -261,7 +261,7 @@ The main resource is GPU memory. Llama-3.1-8B in 16-bit precision needs 16 GB fo
 | **Resource** | **Specification** | **Cost** | **Use** |
 |----|----|----|----|
 | GPU (primary) | NVIDIA RTX 5090, 32 GB, university lab, Docker | University provided | All timed runs and most accuracy runs |
-| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | Paid by the team | Hybrid runs at matched bytes |
+| GPU (rented) | NVIDIA RTX 5090, 32 GB, rented on demand | Hourly rental | Hybrid runs at matched bytes |
 | Workstations | Team laptops | $0 | Coding, analysis, writing |
 | Storage | GitHub, Google Drive, lab disk (about 1 GB of data, 16 GB of weights) | $0 | Code, results, archives |
 | Cloud warehouse | Snowflake trial account | $0 | Warehouse (Section 3.1) |
