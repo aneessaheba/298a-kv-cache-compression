@@ -34,7 +34,7 @@ Raw files are never edited in place. A preprocessing pipeline creates a separate
 
 ### 2.1.4 Data usage mechanisms
 
-Every method reads the same processed records through one loader. Method-specific code may change only how the cache is represented. Validation runs use the 800 validation records; calibration uses the train split; the test split has not been used. Outputs are joined to reference answers by record ID, never by row position. The comparison scripts read the stored result files and regenerate every table, so no number in Section 4 is typed by hand.
+Every method reads the same processed records through one loader. Method-specific code may change only how the cache is represented. Validation runs use the 800 validation records; calibration uses the train split, with the two disclosed exceptions listed under requirement A4 in Section 1.2; the test split has not been used. Outputs are joined to reference answers by record ID, never by row position. The comparison scripts read the stored result files and regenerate every table, so no number in Section 4 is typed by hand.
 
 ## 2.2 Project Development Methodology
 
@@ -128,7 +128,7 @@ Lab time was the binding constraint: the lab GPU is shared, runs must be started
 
 *Figure 2.5b. PERT chart: tasks with their duration in calendar days and their dependencies. The critical path is drawn with thick lines.*
 
-**Critical path.** The longest chain of dependent tasks is scope (A), data pipeline (B), shared harness (C), the five methods (E), the equal-memory comparison (F), the review tools (G), the long-document runs (H4) and the final report (J). A delay in any of these moves the report date. The baseline gate, the workbooks, the other four review runs and the cloud warehouse were not on it: each finished before the task that needed it and could slip by a few days without moving the report.
+**Critical path.** The longest chain of dependent tasks is scope (A), data pipeline (B), shared harness (C), the five methods (E), the equal-memory comparison (F), the review tools (G), the hybrid runs (H1), the long-document runs (H4) and the final report (J). A delay in any of these moves the report date. The dates in the chart are the actual ones. Where a task starts before its predecessor ends, it needed only part of that predecessor: the methods (E) started as soon as the harness interface was merged; the baseline gate (D) ran alongside them; the adaptive analysis (H2) needs only the stored results behind F; and the long-document work (H4) had two runs, the first needing only the review tools (G) and the second needing the hybrid settings found in H1. The baseline gate, the workbooks, the other three review runs and the cloud warehouse were not on it: each finished before the task that needed it and could slip by a few days without moving the report.
 
 **What a delay would do, and what happened.**
 
@@ -137,7 +137,7 @@ Lab time was the binding constraint: the lab GPU is shared, runs must be started
 - *A review run late:* its section of the report is written from what exists and the rest is listed as a limit. This happened for the long documents: the first run arrived on December 1 and the second on December 7, the last day, which used all the slack on the critical path.
 - *Lab GPU unavailable:* the runs move to a rented GPU of the same type, as was done for the hybrid runs.
 
-**Why the schedule was achievable.** The tasks on the critical path are short because no model is trained: the longest, the five methods, took 23 days with five people working in parallel. Each lab session was prepared as one command with a smoke test, so a session was not lost to setup. The three and a half weeks between the results freeze and the report were kept free in the plan and were enough for the review questions. All milestones below were met.
+**Why the schedule was achievable.** The tasks on the critical path are short because no model is trained: the longest, the five methods, took 23 days with five people working in parallel. Each lab session was prepared as one command with a smoke test, so a session was not lost to setup. The three and a half weeks between the results freeze and the report were kept free in the plan and were enough for the review questions. The course milestones below (both workbooks, the progress report and this report) were met on their dates. Three internal dates slipped, as described above: the baseline gate by five days, the RDKV results by one week, and the second long-document run to the last day.
 
 | **Period** | **Milestone** | **Outcome** |
 |----|----|----|

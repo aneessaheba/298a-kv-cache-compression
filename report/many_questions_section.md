@@ -29,7 +29,7 @@ Score over all 16 questions, and the difference from the full cache with its 95%
 | SnapKV, ratio 0.9 | 10.0% | 5.1 | 9.1 |
 | TriAttention, train-split calibration | 10.0% | 0.4 | 1.1 |
 
-- **RestoreKV with 4-bit storage answers all 16 questions as well as the full cache, at a tenth of the memory.** The difference is not distinguishable from zero at either length.
+- **RestoreKV with 4-bit storage answers all 16 questions with no detected difference from the full cache, at a tenth of the memory.** The difference is not distinguishable from zero at either length.
 - **KVzip with 4-bit storage is within one point.** The interval excludes zero, so the loss is real but small.
 - **The score does not fall as more questions are asked.** For every method in the first seven rows, questions 9 to 16 score within 4.3 points of questions 1 to 8, and higher in 8 of the 14 cases. The cache is not worn down by use.
 - **The hybrid beats eviction only here as well,** as in the hybrid section: by 2.4 and 1.1 points for RestoreKV, and 5.1 and 4.5 for KVzip. The 1.1 at 32K is at the edge of its interval (0.0 to +2.4); the other three are clear.
@@ -63,8 +63,8 @@ Score over all 16 questions, and the difference from the full cache with its 95%
 | TriAttention, train-split calibration | 10.0% | 22.10 | 22.20 | 22.15 | -4.8 (-7.8 to -2.1) |
 | SnapKV, ratio 0.9 | 10.0% | 20.44 | 19.69 | 20.06 | -6.9 (-9.6 to -4.3) |
 
-- **Seven of the ten compressed configurations serve every question of a document as well as the full cache.** The two hybrids do it at 10% measured memory.
-- **The hybrids are at least as good as the full cache.** Their intervals sit just above zero, but with 53 documents and ten comparisons we do not claim a gain.
+- **Seven of the ten compressed configurations serve every question of a document with no detected difference from the full cache.** The two hybrids do it at 10% measured memory.
+- **The hybrids are not detectably different from the full cache.** Their intervals sit just above zero, but with 53 documents and ten comparisons we do not claim a gain.
 - **The methods separate far less than on the needle documents.** RDKV is 1.3 points below the full cache here and 53 to 60 points below it on the needles. Stories and meetings repeat what matters; a planted number appears once. The needle documents are the harder test of what a cache keeps.
 - **The question-aware cache shows the same pattern in a milder form.** Compressed with the first question, SnapKV scores 28.6 on that question, above the full cache's 25.2, and 22.2 on the later ones, against 27.2 for the full cache.
 - **A reused cache gives the same answers as a fresh one.** 99 of these questions are also in the 800-record runs, where every question had its own prefill and compression. For every method except ResidualKV, 93 to 97 of the 99 answers are identical word for word, and all scores agree within 1.3 points. ResidualKV's runner feeds the question one token at a time, so its wording differs (19 of 99 identical) while its score is close: 31.25 against 30.10.

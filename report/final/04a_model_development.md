@@ -6,13 +6,13 @@
 
 All methods compress the KV cache of the same pretrained model, Llama-3.1-8B-Instruct \[3\], a decoder-only Transformer \[14\] with rotary position embeddings \[15\] and grouped-query attention \[16,17\] that follows Llama 2 \[18\], in BF16. During generation, the model stores a key and a value vector for every past token in every layer; for a 32,000-token document this cache is about 4.2 GB and grows linearly with length. The methods reduce it in four different ways: dropping tokens (eviction), storing tokens at lower precision (quantization), storing tokens as small differences from similar tokens (residual coding), and choosing drop-or-quantize per token (joint allocation). Each team member owns one method. The reproduced baseline, the uncompressed full cache, is the reference point and is not one of the methods. Our choices sit within a broad literature (surveys \[38,39\]): eviction methods such as H2O \[23\], StreamingLLM \[24\], Scissorhands \[27\], FastGen \[28\], TOVA \[29\], SnapKV \[25\], PyramidKV \[26\], Ada-KV \[11\], Quest \[30\] and DuoAttention \[31\]; quantization methods such as KIVI \[7\], KVQuant \[32\], QJL \[9\], PolarQuant \[33\], ZipCache \[34\] and GEAR \[35\]; and cross-layer merging and low-rank projection such as MiniCache \[36\] and Palu \[37\]. We picked one representative per family, plus a joint method.
 
-| **\#** | **Model** | **Concept / architecture** | **Built in** | **Owner** |
+| **\#** | **Model** | **Concept / architecture** | **Implemented and evaluated in** | **Owner** |
 |----|----|----|----|----|
 | 1 | RestoreKV | KVzip query-agnostic eviction plus 8 learned restore tokens from a LoRA adapter | 298A | Anees Saheba Guddi |
-| 2 | TurboQuant | Random rotation and Lloyd–Max scalar codes; optional 1-bit QJL key residual; 2–4 and mixed 2.5/3.5 bits | 298B | Vedant Vilas Vartak |
-| 3 | TriAttention | Eviction by a trigonometric importance score from calibrated pre-RoPE query statistics | 298B | Samruddhi Chitnis |
-| 4 | ResidualKV | Tokens stored as compressed residuals against similar kept tokens, via a learned compressor | 298B | Charvee Pragnesh Saraiya |
-| 5 | RDKV | Rate-distortion allocation of 0/2/4/8/16 bits per value token and key channel | 298B | Manjot Kaur |
+| 2 | TurboQuant | Random rotation and Lloyd–Max scalar codes; optional 1-bit QJL key residual; 2–4 and mixed 2.5/3.5 bits | 298A | Vedant Vilas Vartak |
+| 3 | TriAttention | Eviction by a trigonometric importance score from calibrated pre-RoPE query statistics | 298A | Samruddhi Chitnis |
+| 4 | ResidualKV | Tokens stored as compressed residuals against similar kept tokens, via a learned compressor | 298A | Charvee Pragnesh Saraiya |
+| 5 | RDKV | Rate-distortion allocation of 0/2/4/8/16 bits per value token and key channel | 298A | Manjot Kaur |
 | — | Reproduced baseline: full cache | Llama-3.1-8B-Instruct without compression on LongBench (16 English tasks). Ada-KV \[11\], Table 5, reports a 49.20 average | 298A | Anees Saheba Guddi |
 
 *Table 10. The team's five models and the baseline. We propose five, one per member, which exceeds the required four. All five are implemented and evaluated on the validation split in this report; 298B covers their evaluation on the test split.*

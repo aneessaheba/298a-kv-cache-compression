@@ -9,7 +9,7 @@ Draft section for the final report. It answers the question raised in review: th
 - **What is timed.** Time to first token (TTFT) is compute time from the start of prefill to the first generated token. It excludes loading and tokenization. Decode speed is generated tokens per second after the first token.
 - **Memory.** The document cache is counted from the tensors that are stored. Peak memory is the highest amount PyTorch allocated in the process.
 - **Scores in this section** are means over the 100 timing records. They are not the task-macro scores on 800 records used in the rest of the report, and should not be compared with them. The full cache scores 48.28 on these 100 records.
-- **Sessions.** The runs were done in four lab sessions. Each session has its own full-cache run, and the full cache decodes at 41.4 to 42.7 tokens per second across them. Comparisons across sessions are therefore good to about 1 token per second.
+- **Sessions.** The timing runs were done in three lab sessions and the capacity runs in a fourth. Each timing session has its own 100-record full-cache run, at 41.7, 42.7 and 41.4 tokens per second. Where a table compares numbers from different sessions, it says so.
 
 ## Finding 1: only some methods free memory, and a packed store is what makes the saving real
 
@@ -55,7 +55,7 @@ The two decode columns come from different lab sessions. The answers are identic
 
 ## Finding 3: about eight times more sessions fit on one GPU
 
-Each session is one user's document, prefilled, compressed and kept on the GPU. Sessions were added until the next one could not be built. PyTorch was limited to 90% of the GPU (30.77 of 34.19 GB), because running into the physical limit crashed the driver on the lab machine instead of raising an error that could be caught.
+Each session is a separately built cache of the same document, prefilled, compressed and kept on the GPU, so every session has the same size. Sessions were added until the next one could not be built. PyTorch was limited to 90% of the GPU (30.77 of 34.19 GB), because running into the physical limit crashed the driver on the lab machine instead of raising an error that could be caught.
 
 | Configuration | Sessions, 8K document | Sessions, 16K document | GB per session, 8K | GB per session, 16K |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ Each session is one user's document, prefilled, compressed and kept on the GPU. 
 | RestoreKV, evict + 4-bit, 10% | 96 | 42 | 0.117 | 0.229 |
 | SnapKV, removal 0.9 | 121 | 55 | 0.110 | 0.217 |
 
-The documents were 8,222 and 16,414 tokens. After the last session was built, one question was answered from one of the caches while all the others were held, and it produced an answer in every configuration where the check applies. All ten runs stopped at an out-of-memory error while building the next session, and the GPU recovered after each.
+The documents were 8,222 and 16,414 tokens. After the last session was built, one question was answered from the first cache while all the others were held. This check ran in eight of the ten runs and produced an answer in all eight. It is skipped by design in the two KVzip runs without packing, because their masks belong to one session at a time. The check shows that an answer can be generated at full occupancy; the answer is not scored. All ten runs stopped at an out-of-memory error while building the next session, and the GPU recovered after each.
 
 - **The packed hybrids hold 8 times as many sessions as the full cache**: 96 to 100 against 12 at 8K, and 41 to 42 against 5 at 16K.
 - **These are counts, not calculations.** Each number includes the working memory needed to build a new session while the others are held, which a division of free memory by cache size has to assume.
@@ -83,10 +83,39 @@ The documents were 8,222 and 16,414 tokens. After the last session was built, on
 - **The cache share is 32.06% on average, and it is not a guarantee.** It ranges from 26.5% to 104.7%; one short document takes more than the full cache.
 - **The score here, 52.39, is not an improvement over the earlier one-pass score of 50.66 on the same records.** The two runs format the prompt differently and only 35 of 100 answers are identical. The quality number for ResidualKV in this report remains the one-pass result.
 
+## Finding 5: where the time goes
+
+Overhead per document, from the 100 timing records. Each row is compared with the full-cache run of its own session.
+
+| Configuration | Prefill and compression (s) | Extra over full cache (s) | Packing (s) |
+|---|---|---|---|
+| Full cache | 1.12 | | |
+| SnapKV | 1.16 | +0.04 | |
+| TurboQuant, MSE 3-bit | 1.65 | +0.54 | |
+| RDKV | 2.25 | +1.13 | |
+| TriAttention, first calibration | 4.82 | +3.70 | |
+| KVzip | 5.28 | +4.17 | |
+| RestoreKV | 5.35 | +4.23 | |
+| KVzip, evict + 4-bit, packed | 5.26 | +4.15 | 0.09 |
+| RestoreKV, evict + 4-bit, packed | 5.33 | +4.21 | 0.09 |
+
+Unpacking was profiled separately, on two records (5,267 and 2,125 document tokens) with three repeats. The profiler adds synchronization points, so these numbers are diagnostic and are not comparable with the timings above.
+
+| Step | Cost in the two-record profile |
+|---|---|
+| Packing a document | 0.05 to 0.13 s, once per document |
+| Unpacking at every decoding step | about 1 ms per layer call, 30 to 33 ms per generated token, 49% to 59% of decode time |
+| Unpacking once per question | 0.02 to 0.05 s per question (32 calls, one per layer) |
+| KVzip or RestoreKV scoring call | about 1.1 s on the longer record and 0.4 to 0.5 s on the shorter one |
+
+- **Compression is the main overhead, and it is paid once per document:** about 4.2 seconds for KVzip and RestoreKV on these records, 3.7 for TriAttention, 1.1 for RDKV and 0.5 for TurboQuant.
+- **Packing is cheap:** under 0.1 seconds per document.
+- **Unpacking is expensive only when repeated at every step.** Done once per question it costs a few hundredths of a second, which is why Finding 2 recovers the decode speed.
+
 ## Limits
 
 - One GPU, one model, and 100 timing records. Timings are medians of three repeats, with no confidence intervals.
-- Session counts were measured under a 90% allocator limit, with idle sessions and one question answered at a time. They do not measure many users being answered at once, or a latency target under load.
+- Session counts were measured under a 90% allocator limit, with copies of one document as idle sessions and one question answered at the end. They do not measure many users being answered at once, or a latency target under load.
 - The session counts were measured with the store that unpacks at every step. With unpack-once, each session being answered at that moment needs its unpacked copy as well (Finding 2), so fewer sessions can be answered at the same time than can be held.
 - Decode speed depends on the answers generated, which differ between methods. The speeds describe these runs and are not a fixed-length benchmark.
 - TriAttention was timed only with its first calibration (score 37.88, TTFT 4.86 s, 48.87 tokens/s, 0.15 GB stored) and was not re-timed with the train-split calibration that the rest of the report uses.

@@ -158,6 +158,10 @@
 
 \[79\] Snowflake Inc., “Snowflake,” cloud data platform. [Online]. Available: https://www.snowflake.com. Accessed: Dec. 7, 2026.
 
+\[82\] L. Zheng et al., “SGLang: Efficient Execution of Structured Language Model Programs,” arXiv:2312.07104, 2023.
+
+\[83\] NVIDIA, “TensorRT-LLM,” GitHub repository. [Online]. Available: https://github.com/NVIDIA/TensorRT-LLM. Accessed: Dec. 7, 2026.
+
 \[80\] Team 6, “298a-kv-cache-compression,” GitHub repository, main branch, Dec. 7, 2026 (shared harness, scorer, all five methods, result files and report sources). [Online]. Available: https://github.com/samruddhichitnis02/298a-kv-cache-compression
 
 \[81\] Team 6, “Data pipeline notebooks and scripts,” in \[80\], folder Data_pipeline, 2026: processed_longbench/manifest.json, cleaning_log.csv, dqi_before_after.csv, dev_ids.json, train_ids.json, test_ids.json; 03_make_test_split.py, 04_build_warehouse.py and the airflow folder.

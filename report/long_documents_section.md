@@ -29,7 +29,7 @@ Draft section for the final report. It answers the first half of the fourth revi
 
 No run had an out-of-memory record. RDKV at 64K is missing: it stopped on its first document with a CUDA driver error, and did so again when run on its own (see Finding 5).
 
-- **At 32K, RestoreKV and KVzip are level with the full cache at 10% of the document cache.** Both intervals include zero.
+- **At 32K, RestoreKV and KVzip show no detected difference from the full cache at 10% of the document cache.** Both intervals include zero.
 - **At 64K both lose, and the loss is real:** 8.1 points for RestoreKV and 11.9 for KVzip, with intervals that exclude zero. The full cache does not lose anything at 64K, so the loss comes from compression and not from the model.
 - **RestoreKV scores 3 to 4 points above KVzip at both lengths.** The direction matches the main results, where the restore tokens recover part of what eviction removes; with 80 documents the gap is within the intervals.
 - **SnapKV and TriAttention find almost none of the facts at either length.** They choose what to keep before the question is known, from signals that do not single out a fact nobody has asked about. This is the same failure as on passage retrieval in the main results and on the planted facts in the many-questions section.
@@ -72,10 +72,10 @@ Score by kind of document at 64K:
 | KVzip, evict + 4-bit | 100.0 | 100.0 | 98.8 | 100.0 |
 | RestoreKV, keep 25% at 16 bits | 100.0 | 100.0 | 98.8 | 100.0 |
 
-- **Both hybrids match the full cache at 64K.** RestoreKV scores 99.4 and KVzip 99.7 against 99.4, in a tenth of the memory.
+- **Both hybrids show no detected difference from the full cache at 64K.** RestoreKV scores 99.4 and KVzip 99.7 against 99.4, in a tenth of the memory.
 - **The gain over eviction alone is 8 to 12 points at 64K,** with intervals that exclude zero. At 32K it is 2.5 to 3 points, because eviction alone loses little there.
 - **The documents with several facts are fully recovered.** These are where eviction alone lost 10 to 18 points (Finding 2).
-- **This confirms that the budget was the limit.** RestoreKV keeping 25% of the tokens at 16 bits also matches the full cache at both lengths (98.8 at 32K, 99.7 at 64K). Keeping more tokens is what matters, and 4-bit storage keeps three times as many in the same bytes. It is the result of the hybrid section, now at twice the document length.
+- **This confirms that the budget was the limit.** RestoreKV keeping 25% of the tokens at 16 bits also shows no detected difference from the full cache at both lengths (98.8 at 32K, 99.7 at 64K). Keeping more tokens is what matters, and 4-bit storage keeps three times as many in the same bytes. It is the result of the hybrid section, now at twice the document length.
 - **The hybrid adds almost no time.** Packing takes 0.1 to 0.15 seconds per document, and time to the first token is 22.9 seconds at 32K and 70.0 at 64K, the same as eviction alone.
 
 ## Finding 4: the other methods on long documents
@@ -94,7 +94,7 @@ Score by kind of document at 64K:
 
 The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
-- **TurboQuant 3-bit loses nothing at 32K.** It keeps every token, so no fact is dropped. It could not be run at 64K (Finding 5).
+- **TurboQuant 3-bit shows no detected loss at 32K.** It keeps every token, so no fact is dropped. Its run at 64K failed (Finding 5).
 - **ResidualKV loses 5 points at 32K and 11 at 64K, at about a quarter of the cache.** The loss is in the multi-value documents: 87.5 at 32K and 72.5 at 64K. The hybrids do better with 10%.
 - **RDKV at 48K finds 71% of the facts,** against 62% at 32K. It stays far below the full cache at both lengths where it runs.
 - **TriAttention's failure does not depend on which train documents it was calibrated on.** A second calibration on six other train-split documents scores 1.2 at 32K, and 29.01 on the 800 LongBench validation records against 29.97 for the first. The train-split result in the main comparison is therefore not an unlucky draw.
@@ -105,7 +105,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 - **The full cache at 64K takes 8.59 GB, and the run peaks at 28.7 GB of 32.** At 128K the cache alone would be about 17 GB on top of a 16 GB model, which does not fit. That is why 64K is the longest length measured.
 - **KVzip and RestoreKV take three times as long to the first token:** 22.5 seconds against 7.1 at 32K, and 69 seconds against 22 at 64K. Their scoring pass reads the document again in chunks. It is paid once per document.
 - **Without packing, KVzip, RestoreKV and RDKV free no memory.** They mask what they remove and keep the tensors, so the stored cache stays at the full-cache level. SnapKV and TriAttention drop the tokens and store 10%. With 4-bit packing, KVzip and RestoreKV store a measured 0.86 GB at 64K against 8.58 GB. The peak while building the cache stays at 28.7 GB, because the full cache has to exist first.
-- **Two methods do not fit at 64K.** RDKV and TurboQuant 3-bit both stopped on the first 64K document with a CUDA driver error, each on two attempts, TurboQuant once after a container restart. Both need working memory above the full cache: RDKV peaks at 24.4 GB at 32K and 28.6 GB at 48K, and TurboQuant at 24.3 GB at 32K, against 22.5 GB for the full cache. On the lab machine, running into the physical limit crashes the driver instead of raising an out-of-memory error (the serving section saw the same), so we record both as not fitting on 32 GB. The error itself does not name memory as the cause.
+- **Two methods failed at 64K.** RDKV and TurboQuant 3-bit both stopped on the first 64K document with a CUDA driver error, each on two attempts, TurboQuant once after a container restart. Both need working memory above the full cache: RDKV peaks at 24.4 GB at 32K and 28.6 GB at 48K, and TurboQuant at 24.3 GB at 32K, against 22.5 GB for the full cache. On the lab machine, running into the physical limit crashes the driver instead of raising an out-of-memory error (the serving section saw the same), so memory pressure is the suspected cause. It is not proven: the error does not name memory, and we could not test the runs on a larger GPU.
 
 ## Limits
 

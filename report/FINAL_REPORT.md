@@ -24,9 +24,11 @@ Each section names who ran the experiments and who wrote it.
 
 When a large language model reads a long document, it stores a key and a value vector for every token in every layer. This key-value (KV) cache is what limits how many long documents one GPU can serve: for Llama-3.1-8B-Instruct it is about 4.2 GB for a 32,000-token document, next to 16 GB of model weights. This project compares five recent ways of compressing that cache on one model, one dataset, one set of prompts and one scorer, at equal memory: RestoreKV, TurboQuant, TriAttention, ResidualKV and RDKV, with SnapKV and KVzip as shared baselines.
 
-On the 800-record LongBench validation set the uncompressed model scores 47.72, within 2 points of two published numbers. RestoreKV combined with 4-bit storage scores 46.63 at 6.4% of the cache memory, a loss of 1.09 points that is not statistically distinguishable from zero, and 10.5 points more than RestoreKV eviction alone at the same memory.
+On the 800-record LongBench validation set the uncompressed model scores 47.72, within 2 points of two published numbers. RestoreKV combined with 4-bit storage scores 46.63 at 6.4% of the cache memory, a loss of 1.09 points with a 95% interval of −2.92 to +0.74, so no loss is detected but one of up to about 3 points is not ruled out, and 10.5 points more than RestoreKV eviction alone at the same memory.
 
-The second half of the project answers four questions raised in the review of our progress report. (1) At the same measured bytes, dropping tokens and storing the rest at 4 bits beats dropping tokens alone for all five methods, by 4 to 10 points, and two hybrids match the uncompressed model at 10% of its memory. (2) Task types need different strategies, and giving each content type its own budget recovers 1 to 3 points at about 11% memory, without needing the task label; at about 21% memory nothing is left to recover. (3) In real serving, a packed cache holds 96 to 100 sessions on one GPU where the full cache holds 12, and unpacking it once per question brings decoding back to full-cache speed for 4-bit storage. (4) A cache compressed once, before any question is seen, answers 16 different questions as well as the full cache at 10% of the memory, while a cache compressed for one question loses heavily on the others; on documents of 64,000 tokens, eviction alone loses 8 to 12 points at a 10% budget, and eviction with 4-bit storage loses nothing at the same 10% of the bytes.
+The second half of the project answers four questions raised in the review of our progress report. (1) At the same measured bytes, dropping tokens and storing the rest at 4 bits beats dropping tokens alone for all five methods, by 4 to 10 points, and two hybrids show no detected difference from the uncompressed model at 10% of its memory. (2) Task types need different strategies, and giving each content type its own budget recovers 1 to 3 points at about 11% memory, without needing the task label; at about 21% memory nothing is left to recover. (3) In real serving, a packed cache holds 96 to 100 sessions on one GPU where the full cache holds 12, and unpacking it once per question brings decoding back to full-cache speed for 4-bit storage. (4) A cache compressed once, before any question is seen, answers 16 different questions with no detected difference from the full cache at 10% of the memory, while a cache compressed for one question loses heavily on the others; on documents of 64,000 tokens, eviction alone loses 8 to 12 points at a 10% budget, and eviction with 4-bit storage shows no detected loss at the same 10% of the bytes.
+
+Throughout the report, "no detected difference" means that the 95% interval of the paired difference includes zero. It is not a proof of equivalence; the interval gives the largest loss the data allow.
 
 The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the data read back from the warehouse is identical to what the experiments used. The test split of 800 records has not been touched and is reserved for DATA 298B.
 
@@ -69,20 +71,20 @@ The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the da
 | A method has no usable public code | Medium | One method missing from the comparison | Happened for RDKV; re-implemented from the paper with unit tests and a fallback method named in advance |
 | A method's own pipeline needs different library versions | Medium | Results not comparable | Happened for ResidualKV; run in the authors' pipeline with a runner that uses our records, prompts and scorer |
 | A calibration or setup mistake inflates a result | Medium | Wrong conclusion | Happened for TriAttention; redone on the train split, and the lower scores are reported as the main result |
-| Long documents exceed GPU memory | High | Missing results | Chunked prefill and a 90% allocator limit; RDKV and TurboQuant at 64,000 tokens still did not fit and are reported as missing |
+| Long documents exceed GPU memory | High | Missing results | Chunked prefill and a 90% allocator limit; RDKV and TurboQuant at 64,000 tokens still failed with a driver error and are reported as missing |
 | Limited lab time | High | Runs not finished | Every run prepared as one command with a smoke test; a rented GPU of the same type for the hybrid runs |
 | Choosing configurations on the validation split makes results optimistic | Certain | Overstated scores | Test split of 800 records untouched and reserved for DATA 298B |
 
-**Why the timeline was realistic.** No method needed training, because RestoreKV and ResidualKV come with released weights and the others need none. A full 800-record run takes about two hours on the lab GPU, so one lab session covers several configurations. All methods plug into one harness, so the pipeline, prompts and scorer were built once. The plan had two gates, the baseline within 2 points of published numbers and a results freeze on November 13, and left three and a half weeks before the report. That reserve is what absorbed the four review questions of November 19. Every milestone in Section 2.5 was met on its date.
+**Why the timeline was realistic.** No method needed training, because RestoreKV and ResidualKV come with released weights and the others need none. A full 800-record run takes about two hours on the lab GPU, so one lab session covers several configurations. All methods plug into one harness, so the pipeline, prompts and scorer were built once. The plan had two gates, the baseline within 2 points of published numbers and a results freeze on November 13, and left three and a half weeks before the report. That reserve is what absorbed the four review questions of November 19. The course milestones were met on their dates; three internal dates slipped and are listed in Section 2.5.
 
 **Summary of results.**
 
 - The full-cache baseline scores 47.72 on 800 validation records, within 2 points of two published numbers (Section 4.6).
-- RestoreKV \[4\] with 4-bit storage keeps 46.63 at 6.4% of the cache memory. The loss of 1.09 points is not distinguishable from zero (Section 4.5).
+- RestoreKV \[4\] with 4-bit storage keeps 46.63 at 6.4% of the cache memory. The loss of 1.09 points has a 95% interval of −2.92 to +0.74, so no loss is detected (Section 4.5).
 - At equal measured bytes, dropping tokens and storing the rest at 4 bits beats dropping tokens alone for every method tested, by 4 to 10 points at a 10% budget, and by more at 5% (Section 4.8.1).
 - Task types differ in what they tolerate, and a per-content-type budget recovers 1 to 3 points at about 11% memory (Section 4.8.2).
 - A packed cache fits about eight times as many sessions on one GPU as the full cache, measured by filling the GPU (Section 4.8.3).
-- A cache compressed without seeing the question answers 16 questions as well as the full cache at 10% of the memory (Section 4.8.4). On 64,000-token documents, eviction alone loses 8 to 12 points at a 10% budget, and eviction with 4-bit storage matches the full cache at the same 10% of the bytes (Section 4.8.5).
+- A cache compressed without seeing the question answers 16 questions with no detected difference from the full cache at 10% of the memory (Section 4.8.4). On 64,000-token documents, eviction alone loses 8 to 12 points at a 10% budget, and eviction with 4-bit storage shows no detected difference from the full cache at the same 10% of the bytes (Section 4.8.5).
 
 ## 1.2 Project Requirements
 
@@ -105,7 +107,7 @@ The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the da
 | **ID** | **Requirement** | **Measure** | **Status** |
 |----|----|----|----|
 | N1 | Reproducibility | Every table and figure of results is regenerated by a script from stored result files | Met: the generators were re-run on December 7 and no number changed |
-| N2 | Memory | Every run fits on one 32 GB GPU with no out-of-memory record | Met up to 32,000 tokens for all methods; at 64,000 tokens RDKV and TurboQuant did not fit |
+| N2 | Memory | Every run fits on one 32 GB GPU with no out-of-memory record | Met up to 32,000 tokens for all methods; at 64,000 tokens RDKV and TurboQuant failed with a CUDA driver error (memory pressure suspected) |
 | N3 | Run time | A full 800-record run of one configuration finishes within one lab session | Met: a little over two hours for RestoreKV |
 | N4 | Traceability | Each result file records its method, setting and hardware, and each run has a log | Met |
 | N5 | Security | No access token or warehouse credential in the repository, logs or report | Met: tokens are entered at a hidden prompt; Snowflake uses a key pair held only in the Airflow connection |
@@ -116,7 +118,7 @@ The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the da
 | **ID** | **Stakeholder** | **Requirement, in their words** |
 |----|----|----|
 | B1 | Platform engineer | "I need to serve more long-document sessions on the GPUs I already have." |
-| B2 | Application developer | "Answers from the compressed cache must be as good as from the full cache." |
+| B2 | Application developer | "Answers from the compressed cache must not be measurably worse than from the full cache." |
 | B3 | End user | "After my document is loaded, each answer should start as fast as before, and follow-up questions should work." |
 | B4 | Platform engineer | "The memory a method reports must be the memory it really uses." |
 | B5 | Researcher, instructor | "I must be able to re-run any number in the report." |
@@ -126,9 +128,9 @@ The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the da
 | **KPI** | **Serves** | **What success means** | **Result** |
 |----|----|----|----|
 | Sessions per GPU | B1 | Several times more sessions than the full cache at the same document length | 96 to 100 against 12 at 8,000 tokens, about eight times (Section 4.8.3) |
-| Score loss at 10% of the cache or less | B2 | Loss not distinguishable from zero at 95% confidence | RestoreKV with 4-bit: −1.09 (−2.92 to +0.74) at 6.4% (Section 4.5) |
+| Score loss at 10% of the cache or less | B2 | No loss detected at 95% confidence, with the interval reported | RestoreKV with 4-bit: −1.09 (−2.92 to +0.74) at 6.4%; a loss of up to 2.92 points is not ruled out (Section 4.5) |
 | Decoding speed with a packed cache | B3 | Close to the full cache's tokens per second | 41.39 against 41.43 for 4-bit packing; 28 to 29 for KVzip and RestoreKV (Section 4.8.3) |
-| Questions answered from one cache | B3 | No loss over 16 questions without compressing again | Met at 10% of the memory (Section 4.8.4) |
+| Questions answered from one cache | B3 | No detected loss over 16 questions without compressing again | Met at 10% of the memory for RestoreKV with 4-bit storage (Section 4.8.4) |
 | Measured against reported cache size | B4 | Stored bytes within 0.1 points of the budget | 9.99% to 10.00% in the 10% runs, with one exception at 10.32% for RDKV (Section 4.8.1) |
 | Baseline reproduction | B5 | Within 2 points of a published score | 47.72 against 49.20 and 47.48 (Section 4.6) |
 | Pipeline checks passed | B5 | 100% | 94 of 94 local and 13 of 13 in Snowflake (Section 3.1) |
@@ -140,7 +142,7 @@ The data pipeline runs as an Airflow DAG and loads a Snowflake warehouse; the da
 | A1 | The uncompressed baseline reproduces a published LongBench average within the agreed tolerance of 2 points | Met: 47.72 against 49.20 and 47.48 |
 | A2 | At least four compression methods are implemented and evaluated; one is fully validated as the first model | Met: five methods; RestoreKV is the first model |
 | A3 | Every comparison reports a 95% confidence interval from a paired bootstrap | Met |
-| A4 | No method is trained or tuned on validation or test records | Met: calibration uses the train split or a disclosed held-out pool (Section 3.5) |
+| A4 | No method is trained or tuned on test records, and every use of validation records for calibration or selection is disclosed | Met for the test split, which is untouched. Two disclosed uses of validation records: TurboQuant's per-layer allocator was calibrated on a pool of 32 validation records and is scored on the other 768 (Sections 3.5 and 4.7); and the number of content types in the task-adaptive rule (24) was chosen on validation results, with a separate check fitted on training records only (Section 4.8.2). All other calibration uses the train split or released weights |
 
 **Data requirements**
 
@@ -181,8 +183,8 @@ Several products and libraries already implement some of these ideas. Serving en
 | **Technology** | **Type** | **KV-cache features** | **Training needed** | **Main application** |
 |----|----|----|----|----|
 | vLLM \[22\] | Serving engine | PagedAttention block allocation, prefix caching, 8-bit KV cache | No | High-throughput serving |
-| SGLang | Serving engine | Prefix reuse across requests | No | Multi-turn and agent serving |
-| TensorRT-LLM | Serving engine | Paged KV cache, KV reuse, 8-bit KV cache | No | Optimized NVIDIA deployment |
+| SGLang \[82\] | Serving engine | Prefix reuse across requests | No | Multi-turn and agent serving |
+| TensorRT-LLM \[83\] | Serving engine | Paged KV cache, KV reuse, 8-bit KV cache | No | Optimized NVIDIA deployment |
 | Hugging Face Transformers \[69\] | Library | Dynamic, quantized and offloaded cache classes | No | Research and prototyping |
 | NVIDIA kvpress \[6\] | Library | Plug-in "presses" for eviction and compression, with benchmark loaders | No | KV-compression research |
 
@@ -263,7 +265,7 @@ Raw files are never edited in place. A preprocessing pipeline creates a separate
 
 ### 2.1.4 Data usage mechanisms
 
-Every method reads the same processed records through one loader. Method-specific code may change only how the cache is represented. Validation runs use the 800 validation records; calibration uses the train split; the test split has not been used. Outputs are joined to reference answers by record ID, never by row position. The comparison scripts read the stored result files and regenerate every table, so no number in Section 4 is typed by hand.
+Every method reads the same processed records through one loader. Method-specific code may change only how the cache is represented. Validation runs use the 800 validation records; calibration uses the train split, with the two disclosed exceptions listed under requirement A4 in Section 1.2; the test split has not been used. Outputs are joined to reference answers by record ID, never by row position. The comparison scripts read the stored result files and regenerate every table, so no number in Section 4 is typed by hand.
 
 ## 2.2 Project Development Methodology
 
@@ -357,7 +359,7 @@ Lab time was the binding constraint: the lab GPU is shared, runs must be started
 
 *Figure 2.5b. PERT chart: tasks with their duration in calendar days and their dependencies. The critical path is drawn with thick lines.*
 
-**Critical path.** The longest chain of dependent tasks is scope (A), data pipeline (B), shared harness (C), the five methods (E), the equal-memory comparison (F), the review tools (G), the long-document runs (H4) and the final report (J). A delay in any of these moves the report date. The baseline gate, the workbooks, the other four review runs and the cloud warehouse were not on it: each finished before the task that needed it and could slip by a few days without moving the report.
+**Critical path.** The longest chain of dependent tasks is scope (A), data pipeline (B), shared harness (C), the five methods (E), the equal-memory comparison (F), the review tools (G), the hybrid runs (H1), the long-document runs (H4) and the final report (J). A delay in any of these moves the report date. The dates in the chart are the actual ones. Where a task starts before its predecessor ends, it needed only part of that predecessor: the methods (E) started as soon as the harness interface was merged; the baseline gate (D) ran alongside them; the adaptive analysis (H2) needs only the stored results behind F; and the long-document work (H4) had two runs, the first needing only the review tools (G) and the second needing the hybrid settings found in H1. The baseline gate, the workbooks, the other three review runs and the cloud warehouse were not on it: each finished before the task that needed it and could slip by a few days without moving the report.
 
 **What a delay would do, and what happened.**
 
@@ -366,7 +368,7 @@ Lab time was the binding constraint: the lab GPU is shared, runs must be started
 - *A review run late:* its section of the report is written from what exists and the rest is listed as a limit. This happened for the long documents: the first run arrived on December 1 and the second on December 7, the last day, which used all the slack on the critical path.
 - *Lab GPU unavailable:* the runs move to a rented GPU of the same type, as was done for the hybrid runs.
 
-**Why the schedule was achievable.** The tasks on the critical path are short because no model is trained: the longest, the five methods, took 23 days with five people working in parallel. Each lab session was prepared as one command with a smoke test, so a session was not lost to setup. The three and a half weeks between the results freeze and the report were kept free in the plan and were enough for the review questions. All milestones below were met.
+**Why the schedule was achievable.** The tasks on the critical path are short because no model is trained: the longest, the five methods, took 23 days with five people working in parallel. Each lab session was prepared as one command with a smoke test, so a session was not lost to setup. The three and a half weeks between the results freeze and the report were kept free in the plan and were enough for the review questions. The course milestones below (both workbooks, the progress report and this report) were met on their dates. Three internal dates slipped, as described above: the baseline gate by five days, the RDKV results by one week, and the second long-document run to the last day.
 
 | **Period** | **Milestone** | **Outcome** |
 |----|----|----|
@@ -474,7 +476,7 @@ Pre-processing is implemented in Python with pandas and NumPy in 02_LongBench_Da
 | **Record (task)** | **Raw value** | **After pre-processing** | **Rule applied** |
 |----|----|----|----|
 | 7efd1cc4…c01577 (NarrativeQA) | Same document and question as record 67933dc1…6b6f: “Why do the bosses of Wilma's gang believe that Anthony Rogers will be useful…?” | Removed; 67933dc1…6b6f kept | Duplicate task + context + question |
-| f9cfda8a…29726 (NarrativeQA) | Context begins "\t\t\t\t\t\tGhostbusters II"; 153,449 characters | Context begins "Ghostbusters II"; 153,443 characters | Trim outer whitespace |
+| f9cfda8a…29726 (NarrativeQA) | Context begins with six tab characters, then "Ghostbusters II"; 153,449 characters | The six tabs are removed and the context begins "Ghostbusters II"; 153,443 characters | Trim outer whitespace |
 | bee3efb9…c6f5a (Qasper) | Input ends "…empirically evaluated? " (trailing space) | Input ends "…empirically evaluated?" | Trim outer whitespace |
 | All 3,731 kept records | Answers stored as given in the archive | Answers are a non-empty list of strings; nulls and NUL characters removed | Answer and null normalization |
 
@@ -523,7 +525,7 @@ We prepare three fixed splits from the 3,731 transformed records, all stored as 
 
 *Table 6. Fixed splits. Percentages are of the 3,731 transformed records and sum to 100%.*
 
-**How leakage was checked.** 03_make_test_split.py checks two kinds of leakage between test and validation. Record leakage: no test record ID appears in validation (result: zero). Document leakage: LongBench often asks several questions about the same document, so we hash each whitespace-normalized context and prefer test records whose document is not in validation. This succeeded for 14 of 16 tasks. It is impossible for NarrativeQA, where every book in the pool already appears in validation, and QMSum has only 49 independent meetings left. Those 51 records are listed so that 298B test results can be reported with and without them. The train / calibration split is, by construction, every cleaned record outside validation and test, so it shares no record ID with either; the warehouse enforces this with a primary key on the splits table. The first calibrations did not use the train split: TurboQuant's per-layer bit allocator drew a 32-record calibration pool (2 per task, seed 20260) from validation, and all 32 are excluded when that experiment is scored, leaving 768 held-out records; TriAttention was calibrated on a separate 4,096-token text sample. Two uses of the train split were added after Workbook 2. TriAttention was recalibrated on train-split documents, and this calibration is its main setup in every result of Section 4. The fitting runs of the adaptive rule (Section 4.8.2) use 300 train records. No validation or test record is used for either.
+**How leakage was checked.** 03_make_test_split.py checks two kinds of leakage between test and validation. Record leakage: no test record ID appears in validation (result: zero). Document leakage: LongBench often asks several questions about the same document, so we hash each whitespace-normalized context and prefer test records whose document is not in validation. This succeeded for 14 of 16 tasks. It is impossible for NarrativeQA, where every book in the pool already appears in validation, and QMSum has only 49 independent meetings left. Those 51 records are listed so that 298B test results can be reported with and without them. The train / calibration split is, by construction, every cleaned record outside validation and test, so it shares no record ID with either; the warehouse enforces this with a primary key on the splits table. The first calibrations did not use the train split: TurboQuant's per-layer bit allocator drew a 32-record calibration pool (2 per task, seed 20260) from validation, and all 32 are excluded when that experiment is scored, leaving 768 held-out records; TriAttention was calibrated on a separate 4,096-token text sample. Two uses of the train split were added after Workbook 2. TriAttention was recalibrated on train-split documents, and this calibration is its main setup in every result of Section 4. The fitting runs of the adaptive rule (Section 4.8.2) use 300 train records. No validation or test record is used for either of these two. Validation records were used in two places, both disclosed: the TurboQuant pool above, and the choice of 24 content types for the adaptive rule, which was made on validation results (Section 4.8.2).
 
 **Samples from each prepared split:**
 
@@ -578,13 +580,13 @@ We prepare three fixed splits from the 3,731 transformed records, all stored as 
 
 All methods compress the KV cache of the same pretrained model, Llama-3.1-8B-Instruct \[3\], a decoder-only Transformer \[14\] with rotary position embeddings \[15\] and grouped-query attention \[16,17\] that follows Llama 2 \[18\], in BF16. During generation, the model stores a key and a value vector for every past token in every layer; for a 32,000-token document this cache is about 4.2 GB and grows linearly with length. The methods reduce it in four different ways: dropping tokens (eviction), storing tokens at lower precision (quantization), storing tokens as small differences from similar tokens (residual coding), and choosing drop-or-quantize per token (joint allocation). Each team member owns one method. The reproduced baseline, the uncompressed full cache, is the reference point and is not one of the methods. Our choices sit within a broad literature (surveys \[38,39\]): eviction methods such as H2O \[23\], StreamingLLM \[24\], Scissorhands \[27\], FastGen \[28\], TOVA \[29\], SnapKV \[25\], PyramidKV \[26\], Ada-KV \[11\], Quest \[30\] and DuoAttention \[31\]; quantization methods such as KIVI \[7\], KVQuant \[32\], QJL \[9\], PolarQuant \[33\], ZipCache \[34\] and GEAR \[35\]; and cross-layer merging and low-rank projection such as MiniCache \[36\] and Palu \[37\]. We picked one representative per family, plus a joint method.
 
-| **\#** | **Model** | **Concept / architecture** | **Built in** | **Owner** |
+| **\#** | **Model** | **Concept / architecture** | **Implemented and evaluated in** | **Owner** |
 |----|----|----|----|----|
 | 1 | RestoreKV | KVzip query-agnostic eviction plus 8 learned restore tokens from a LoRA adapter | 298A | Anees Saheba Guddi |
-| 2 | TurboQuant | Random rotation and Lloyd–Max scalar codes; optional 1-bit QJL key residual; 2–4 and mixed 2.5/3.5 bits | 298B | Vedant Vilas Vartak |
-| 3 | TriAttention | Eviction by a trigonometric importance score from calibrated pre-RoPE query statistics | 298B | Samruddhi Chitnis |
-| 4 | ResidualKV | Tokens stored as compressed residuals against similar kept tokens, via a learned compressor | 298B | Charvee Pragnesh Saraiya |
-| 5 | RDKV | Rate-distortion allocation of 0/2/4/8/16 bits per value token and key channel | 298B | Manjot Kaur |
+| 2 | TurboQuant | Random rotation and Lloyd–Max scalar codes; optional 1-bit QJL key residual; 2–4 and mixed 2.5/3.5 bits | 298A | Vedant Vilas Vartak |
+| 3 | TriAttention | Eviction by a trigonometric importance score from calibrated pre-RoPE query statistics | 298A | Samruddhi Chitnis |
+| 4 | ResidualKV | Tokens stored as compressed residuals against similar kept tokens, via a learned compressor | 298A | Charvee Pragnesh Saraiya |
+| 5 | RDKV | Rate-distortion allocation of 0/2/4/8/16 bits per value token and key channel | 298A | Manjot Kaur |
 | — | Reproduced baseline: full cache | Llama-3.1-8B-Instruct without compression on LongBench (16 English tasks). Ada-KV \[11\], Table 5, reports a 49.20 average | 298A | Anees Saheba Guddi |
 
 *Table 10. The team's five models and the baseline. We propose five, one per member, which exceeds the required four. All five are implemented and evaluated on the validation split in this report; 298B covers their evaluation on the test split.*
@@ -726,7 +728,7 @@ The first model is RestoreKV \[4\] on Llama-3.1-8B-Instruct. We used the authors
 | 11.4% (0.9) | 47.72 | 43.29 | −4.42 [−6.43, −2.38] | 41.61 | 32.64 |
 | 6.4% (0.95) | 47.72 | 36.13 | −11.58 [−13.90, −9.14] | 28.32 | 27.24 |
 
-- RestoreKV loses nothing significant down to about 21% memory.
+- RestoreKV shows no detected loss down to about 21% memory.
 - It beats KVzip, the same eviction without restore tokens, by:
   - +1.63 [+0.28, +3.03] at 0.8
   - +1.68 [+0.11, +3.30] at 0.9
@@ -754,7 +756,7 @@ Change from bf16 RestoreKV at the same memory:
 | 2-bit | +8.88 [+6.48, +11.12] | +1.40 [−0.72, +3.41] (not significant) |
 
 - Keeping more tokens at lower precision is clearly better than keeping few tokens in bf16.
-- 4-bit at 11.4% memory is within noise of the full cache (−0.38 [−1.78, +0.96]). 4-bit at 6.4% loses only −1.09 [−2.92, +0.74], also not significant.
+- 4-bit at 11.4% memory shows no detected difference from the full cache (−0.38 [−1.78, +0.96]). 4-bit at 6.4% loses only −1.09 [−2.92, +0.74], also not significant.
 - **4-bit is the better setting.** 2-bit is never better than 4-bit at the same memory (−1.62 [−3.44, +0.20] at 6.4%).
 - A likely reason 2-bit gains little at 11.4%: it keeps 53% of the tokens there, far outside the 2.5–25% keep range the released adapter was trained on. It also rounds every value to one of 4 levels.
 
@@ -849,14 +851,15 @@ Our validation set has 50 records per task, not the full test set, and prompts a
 
 This section puts every completed 800-record run in one table, grouped by how much cache memory it uses. The tables are regenerated by `results/comparison/compare_methods.py` from the stored result files.
 
-**How to read it.** Memory is the mean computed cache size as a share of the full cache, counting the document and the uncompressed question. Δ is the difference from the full cache on the same 800 records, with a 95% paired bootstrap interval \[62,63\]. An interval that contains 0 means no significant loss. Sizes here are computed from what each method keeps; Section 4.8.1 repeats the central comparison with bytes measured from a packed store.
+**How to read it.** Memory is the mean computed cache size as a share of the full cache, counting the document and the uncompressed question. Δ is the difference from the full cache on the same 800 records, with a 95% paired bootstrap interval \[62,63\]. An interval that contains 0 means that no loss was detected; it does not prove that there is none, and the lower end of the interval is the largest loss the data allow. Sizes here are computed from what each method keeps; Section 4.8.1 repeats the central comparison with bytes measured from a packed store.
 
 **What it shows.**
 
 - **Below 15% memory, RestoreKV with 4-bit storage is the best method by a wide margin.** At 6.4% it scores 46.63; the next method that only evicts scores 36.13.
-- **Around 20% memory, several methods are level with the full cache:** RestoreKV, TurboQuant and RDKV all have intervals that contain zero.
-- **From about 25% memory, ResidualKV and TurboQuant at 3.5 or 4 bits are level with the full cache** and have the narrowest intervals in the table. They quantize or encode every token and drop none, which is safe but cannot go much below 20%.
+- **Around 20% memory, several methods show no detected difference from the full cache:** RestoreKV, TurboQuant and RDKV all have intervals that contain zero.
+- **From about 25% memory, ResidualKV and TurboQuant at 3.5 or 4 bits show no detected difference from the full cache** and have the narrowest intervals in the table. They quantize or encode every token and drop none, which is safe but cannot go much below 20%.
 - **Methods that choose tokens without a reconstruction signal lose the most.** SnapKV and TriAttention are 8 to 20 points below the full cache at every memory level, mainly on retrieval and question answering.
+- **TurboQuant's adaptive allocator shows no improvement over a uniform setting.** The allocator was calibrated on 32 validation records and chose 3 bits with QJL for all 32 layers, which is the uniform QJL 3-bit configuration. On the 768 records outside its calibration pool it scores 44.50 against 44.41 for uniform QJL 3-bit, a difference of +0.09 with a 95% interval of −0.46 to +0.66. The "adaptive" row in the tables below is on all 800 records, which include its 32 calibration records; it is shown for completeness and should be read as a second run of the uniform configuration.
 - **TriAttention's train-split calibration is its main result.** Its first calibration repeated five sentences to fill 4,096 tokens, which the authors' guide warns against. The rows marked "original calibration" are kept for transparency.
 
 Memory = mean computed KV-cache size as a share of the full cache (document + uncompressed question). Δ = difference from full cache on the same 800 records; 95% paired bootstrap interval in brackets. An interval that contains 0 means no significant loss.
@@ -1029,7 +1032,7 @@ Intervals are 95%, paired over the 400 records.
 - **4 bits or 2 bits is too close to call at 10%.** 4-bit is ahead for KVzip and RestoreKV and 2-bit for SnapKV and TriAttention, but for SnapKV and TriAttention the two hybrids are within 2 points of each other.
 - **TriAttention's train-split calibration scores lower than its first one here.** Eviction only drops by 3.30 (-6.02 to -0.50). With 4-bit the drop is 2.38 and with 2-bit 0.26, and both intervals include zero. The hybrid's gain over eviction holds under either calibration.
 
-#### Finding 2: two hybrids match the uncompressed model at 10% of its memory
+#### Finding 2: two hybrids show no detected difference from the uncompressed model at 10% of its memory
 
 | Setting | Cache size | Score | Minus uncompressed |
 |---|---|---|---|
@@ -1044,8 +1047,8 @@ Intervals are 95%, paired over the 400 records.
 
 The TurboQuant and ResidualKV rows are earlier runs restricted to the same 400 records. They are not at the 10% budget; they show where methods that quantize without dropping sit.
 
-- **KVzip and RestoreKV with 4-bit are level with the uncompressed model at a tenth of its memory.** Neither difference is distinguishable from zero. KVzip's 50.00 is not a gain over the full cache: the interval runs from -0.98 to +3.62.
-- **Quantization alone needs two to three times the memory for the same score.** 4-bit with nothing dropped loses nothing, but costs 31.3%. TurboQuant reaches the same score at 18.5%. The hybrids reach it at 10%.
+- **KVzip and RestoreKV with 4-bit show no detected difference from the uncompressed model at a tenth of its memory.** Neither difference is distinguishable from zero. KVzip's 50.00 is not a gain over the full cache: the interval runs from -0.98 to +3.62.
+- **Quantization alone needs two to three times the memory for the same score.** 4-bit with nothing dropped shows no detected loss, but costs 31.3%. TurboQuant reaches the same score at 18.5%. The hybrids reach it at 10%.
 - **Quantization alone cannot go below about 19%** with this scheme, because 2 bits is the floor and it already costs 1.7 points. Dropping pairs is the only way further down, which is why the two are worth combining.
 - **SnapKV, TriAttention and RDKV stay 5 to 7 points below the uncompressed model** even as hybrids. Quantization gives back part of what their eviction loses, not all of it.
 
@@ -1210,7 +1213,7 @@ It answers the question raised in review: the earlier results counted bytes, so 
 - **What is timed.** Time to first token (TTFT) is compute time from the start of prefill to the first generated token. It excludes loading and tokenization. Decode speed is generated tokens per second after the first token.
 - **Memory.** The document cache is counted from the tensors that are stored. Peak memory is the highest amount PyTorch allocated in the process.
 - **Scores in this section** are means over the 100 timing records. They are not the task-macro scores on 800 records used in the rest of the report, and should not be compared with them. The full cache scores 48.28 on these 100 records.
-- **Sessions.** The runs were done in four lab sessions. Each session has its own full-cache run, and the full cache decodes at 41.4 to 42.7 tokens per second across them. Comparisons across sessions are therefore good to about 1 token per second.
+- **Sessions.** The timing runs were done in three lab sessions and the capacity runs in a fourth. Each timing session has its own 100-record full-cache run, at 41.7, 42.7 and 41.4 tokens per second. Where a table compares numbers from different sessions, it says so.
 
 #### Finding 1: only some methods free memory, and a packed store is what makes the saving real
 
@@ -1256,7 +1259,7 @@ The two decode columns come from different lab sessions. The answers are identic
 
 #### Finding 3: about eight times more sessions fit on one GPU
 
-Each session is one user's document, prefilled, compressed and kept on the GPU. Sessions were added until the next one could not be built. PyTorch was limited to 90% of the GPU (30.77 of 34.19 GB), because running into the physical limit crashed the driver on the lab machine instead of raising an error that could be caught.
+Each session is a separately built cache of the same document, prefilled, compressed and kept on the GPU, so every session has the same size. Sessions were added until the next one could not be built. PyTorch was limited to 90% of the GPU (30.77 of 34.19 GB), because running into the physical limit crashed the driver on the lab machine instead of raising an error that could be caught.
 
 | Configuration | Sessions, 8K document | Sessions, 16K document | GB per session, 8K | GB per session, 16K |
 |---|---|---|---|---|
@@ -1266,7 +1269,7 @@ Each session is one user's document, prefilled, compressed and kept on the GPU. 
 | RestoreKV, evict + 4-bit, 10% | 96 | 42 | 0.117 | 0.229 |
 | SnapKV, removal 0.9 | 121 | 55 | 0.110 | 0.217 |
 
-The documents were 8,222 and 16,414 tokens. After the last session was built, one question was answered from one of the caches while all the others were held, and it produced an answer in every configuration where the check applies. All ten runs stopped at an out-of-memory error while building the next session, and the GPU recovered after each.
+The documents were 8,222 and 16,414 tokens. After the last session was built, one question was answered from the first cache while all the others were held. This check ran in eight of the ten runs and produced an answer in all eight. It is skipped by design in the two KVzip runs without packing, because their masks belong to one session at a time. The check shows that an answer can be generated at full occupancy; the answer is not scored. All ten runs stopped at an out-of-memory error while building the next session, and the GPU recovered after each.
 
 - **The packed hybrids hold 8 times as many sessions as the full cache**: 96 to 100 against 12 at 8K, and 41 to 42 against 5 at 16K.
 - **These are counts, not calculations.** Each number includes the working memory needed to build a new session while the others are held, which a division of free memory by cache size has to assume.
@@ -1284,10 +1287,39 @@ The documents were 8,222 and 16,414 tokens. After the last session was built, on
 - **The cache share is 32.06% on average, and it is not a guarantee.** It ranges from 26.5% to 104.7%; one short document takes more than the full cache.
 - **The score here, 52.39, is not an improvement over the earlier one-pass score of 50.66 on the same records.** The two runs format the prompt differently and only 35 of 100 answers are identical. The quality number for ResidualKV in this report remains the one-pass result.
 
+#### Finding 5: where the time goes
+
+Overhead per document, from the 100 timing records. Each row is compared with the full-cache run of its own session.
+
+| Configuration | Prefill and compression (s) | Extra over full cache (s) | Packing (s) |
+|---|---|---|---|
+| Full cache | 1.12 | | |
+| SnapKV | 1.16 | +0.04 | |
+| TurboQuant, MSE 3-bit | 1.65 | +0.54 | |
+| RDKV | 2.25 | +1.13 | |
+| TriAttention, first calibration | 4.82 | +3.70 | |
+| KVzip | 5.28 | +4.17 | |
+| RestoreKV | 5.35 | +4.23 | |
+| KVzip, evict + 4-bit, packed | 5.26 | +4.15 | 0.09 |
+| RestoreKV, evict + 4-bit, packed | 5.33 | +4.21 | 0.09 |
+
+Unpacking was profiled separately, on two records (5,267 and 2,125 document tokens) with three repeats. The profiler adds synchronization points, so these numbers are diagnostic and are not comparable with the timings above.
+
+| Step | Cost in the two-record profile |
+|---|---|
+| Packing a document | 0.05 to 0.13 s, once per document |
+| Unpacking at every decoding step | about 1 ms per layer call, 30 to 33 ms per generated token, 49% to 59% of decode time |
+| Unpacking once per question | 0.02 to 0.05 s per question (32 calls, one per layer) |
+| KVzip or RestoreKV scoring call | about 1.1 s on the longer record and 0.4 to 0.5 s on the shorter one |
+
+- **Compression is the main overhead, and it is paid once per document:** about 4.2 seconds for KVzip and RestoreKV on these records, 3.7 for TriAttention, 1.1 for RDKV and 0.5 for TurboQuant.
+- **Packing is cheap:** under 0.1 seconds per document.
+- **Unpacking is expensive only when repeated at every step.** Done once per question it costs a few hundredths of a second, which is why Finding 2 recovers the decode speed.
+
 #### Limits
 
 - One GPU, one model, and 100 timing records. Timings are medians of three repeats, with no confidence intervals.
-- Session counts were measured under a 90% allocator limit, with idle sessions and one question answered at a time. They do not measure many users being answered at once, or a latency target under load.
+- Session counts were measured under a 90% allocator limit, with copies of one document as idle sessions and one question answered at the end. They do not measure many users being answered at once, or a latency target under load.
 - The session counts were measured with the store that unpacks at every step. With unpack-once, each session being answered at that moment needs its unpacked copy as well (Finding 2), so fewer sessions can be answered at the same time than can be held.
 - Decode speed depends on the answers generated, which differ between methods. The speeds describe these runs and are not a fixed-length benchmark.
 - TriAttention was timed only with its first calibration (score 37.88, TTFT 4.86 s, 48.87 tokens/s, 0.15 GB stored) and was not re-timed with the train-split calibration that the rest of the report uses.
@@ -1326,7 +1358,7 @@ Score over all 16 questions, and the difference from the full cache with its 95%
 | SnapKV, ratio 0.9 | 10.0% | 5.1 | 9.1 |
 | TriAttention, train-split calibration | 10.0% | 0.4 | 1.1 |
 
-- **RestoreKV with 4-bit storage answers all 16 questions as well as the full cache, at a tenth of the memory.** The difference is not distinguishable from zero at either length.
+- **RestoreKV with 4-bit storage answers all 16 questions with no detected difference from the full cache, at a tenth of the memory.** The difference is not distinguishable from zero at either length.
 - **KVzip with 4-bit storage is within one point.** The interval excludes zero, so the loss is real but small.
 - **The score does not fall as more questions are asked.** For every method in the first seven rows, questions 9 to 16 score within 4.3 points of questions 1 to 8, and higher in 8 of the 14 cases. The cache is not worn down by use.
 - **The hybrid beats eviction only here as well,** as in Section 4.8.1: by 2.4 and 1.1 points for RestoreKV, and 5.1 and 4.5 for KVzip. The 1.1 at 32K is at the edge of its interval (0.0 to +2.4); the other three are clear.
@@ -1360,8 +1392,8 @@ Score over all 16 questions, and the difference from the full cache with its 95%
 | TriAttention, train-split calibration | 10.0% | 22.10 | 22.20 | 22.15 | -4.8 (-7.8 to -2.1) |
 | SnapKV, ratio 0.9 | 10.0% | 20.44 | 19.69 | 20.06 | -6.9 (-9.6 to -4.3) |
 
-- **Seven of the ten compressed configurations serve every question of a document as well as the full cache.** The two hybrids do it at 10% measured memory.
-- **The hybrids are at least as good as the full cache.** Their intervals sit just above zero, but with 53 documents and ten comparisons we do not claim a gain.
+- **Seven of the ten compressed configurations serve every question of a document with no detected difference from the full cache.** The two hybrids do it at 10% measured memory.
+- **The hybrids are not detectably different from the full cache.** Their intervals sit just above zero, but with 53 documents and ten comparisons we do not claim a gain.
 - **The methods separate far less than on the needle documents.** RDKV is 1.3 points below the full cache here and 53 to 60 points below it on the needles. Stories and meetings repeat what matters; a planted number appears once. The needle documents are the harder test of what a cache keeps.
 - **The question-aware cache shows the same pattern in a milder form.** Compressed with the first question, SnapKV scores 28.6 on that question, above the full cache's 25.2, and 22.2 on the later ones, against 27.2 for the full cache.
 - **A reused cache gives the same answers as a fresh one.** 99 of these questions are also in the 800-record runs, where every question had its own prefill and compression. For every method except ResidualKV, 93 to 97 of the 99 answers are identical word for word, and all scores agree within 1.3 points. ResidualKV's runner feeds the question one token at a time, so its wording differs (19 of 99 identical) while its score is close: 31.25 against 30.10.
@@ -1442,7 +1474,7 @@ It answers the first half of the fourth review point: the main comparison (Secti
 
 No run had an out-of-memory record. RDKV at 64K is missing: it stopped on its first document with a CUDA driver error, and did so again when run on its own (see Finding 5).
 
-- **At 32K, RestoreKV and KVzip are level with the full cache at 10% of the document cache.** Both intervals include zero.
+- **At 32K, RestoreKV and KVzip show no detected difference from the full cache at 10% of the document cache.** Both intervals include zero.
 - **At 64K both lose, and the loss is real:** 8.1 points for RestoreKV and 11.9 for KVzip, with intervals that exclude zero. The full cache does not lose anything at 64K, so the loss comes from compression and not from the model.
 - **RestoreKV scores 3 to 4 points above KVzip at both lengths.** The direction matches the main comparison (Section 4.7), where the restore tokens recover part of what eviction removes; with 80 documents the gap is within the intervals.
 - **SnapKV and TriAttention find almost none of the facts at either length.** They choose what to keep before the question is known, from signals that do not single out a fact nobody has asked about. This is the same failure as on passage retrieval in the main comparison (Section 4.7) and on the planted facts in Section 4.8.4.
@@ -1485,10 +1517,10 @@ Score by kind of document at 64K:
 | KVzip, evict + 4-bit | 100.0 | 100.0 | 98.8 | 100.0 |
 | RestoreKV, keep 25% at 16 bits | 100.0 | 100.0 | 98.8 | 100.0 |
 
-- **Both hybrids match the full cache at 64K.** RestoreKV scores 99.4 and KVzip 99.7 against 99.4, in a tenth of the memory.
+- **Both hybrids show no detected difference from the full cache at 64K.** RestoreKV scores 99.4 and KVzip 99.7 against 99.4, in a tenth of the memory.
 - **The gain over eviction alone is 8 to 12 points at 64K,** with intervals that exclude zero. At 32K it is 2.5 to 3 points, because eviction alone loses little there.
 - **The documents with several facts are fully recovered.** These are where eviction alone lost 10 to 18 points (Finding 2).
-- **This confirms that the budget was the limit.** RestoreKV keeping 25% of the tokens at 16 bits also matches the full cache at both lengths (98.8 at 32K, 99.7 at 64K). Keeping more tokens is what matters, and 4-bit storage keeps three times as many in the same bytes. It is the result of Section 4.8.1, now at twice the document length.
+- **This confirms that the budget was the limit.** RestoreKV keeping 25% of the tokens at 16 bits also shows no detected difference from the full cache at both lengths (98.8 at 32K, 99.7 at 64K). Keeping more tokens is what matters, and 4-bit storage keeps three times as many in the same bytes. It is the result of Section 4.8.1, now at twice the document length.
 - **The hybrid adds almost no time.** Packing takes 0.1 to 0.15 seconds per document, and time to the first token is 22.9 seconds at 32K and 70.0 at 64K, the same as eviction alone.
 
 #### Finding 4: the other methods on long documents
@@ -1507,7 +1539,7 @@ Score by kind of document at 64K:
 
 The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
-- **TurboQuant 3-bit loses nothing at 32K.** It keeps every token, so no fact is dropped. It could not be run at 64K (Finding 5).
+- **TurboQuant 3-bit shows no detected loss at 32K.** It keeps every token, so no fact is dropped. Its run at 64K failed (Finding 5).
 - **ResidualKV loses 5 points at 32K and 11 at 64K, at about a quarter of the cache.** The loss is in the multi-value documents: 87.5 at 32K and 72.5 at 64K. The hybrids do better with 10%.
 - **RDKV at 48K finds 71% of the facts,** against 62% at 32K. It stays far below the full cache at both lengths where it runs.
 - **TriAttention's failure does not depend on which train documents it was calibrated on.** A second calibration on six other train-split documents scores 1.2 at 32K, and 29.01 on the 800 LongBench validation records against 29.97 for the first. The train-split result in the main comparison is therefore not an unlucky draw.
@@ -1518,7 +1550,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 - **The full cache at 64K takes 8.59 GB, and the run peaks at 28.7 GB of 32.** At 128K the cache alone would be about 17 GB on top of a 16 GB model, which does not fit. That is why 64K is the longest length measured.
 - **KVzip and RestoreKV take three times as long to the first token:** 22.5 seconds against 7.1 at 32K, and 69 seconds against 22 at 64K. Their scoring pass reads the document again in chunks. It is paid once per document.
 - **Without packing, KVzip, RestoreKV and RDKV free no memory.** They mask what they remove and keep the tensors, so the stored cache stays at the full-cache level. SnapKV and TriAttention drop the tokens and store 10%. With 4-bit packing, KVzip and RestoreKV store a measured 0.86 GB at 64K against 8.58 GB. The peak while building the cache stays at 28.7 GB, because the full cache has to exist first.
-- **Two methods do not fit at 64K.** RDKV and TurboQuant 3-bit both stopped on the first 64K document with a CUDA driver error, each on two attempts, TurboQuant once after a container restart. Both need working memory above the full cache: RDKV peaks at 24.4 GB at 32K and 28.6 GB at 48K, and TurboQuant at 24.3 GB at 32K, against 22.5 GB for the full cache. On the lab machine, running into the physical limit crashes the driver instead of raising an out-of-memory error (Section 4.8.3 saw the same), so we record both as not fitting on 32 GB. The error itself does not name memory as the cause.
+- **Two methods failed at 64K.** RDKV and TurboQuant 3-bit both stopped on the first 64K document with a CUDA driver error, each on two attempts, TurboQuant once after a container restart. Both need working memory above the full cache: RDKV peaks at 24.4 GB at 32K and 28.6 GB at 48K, and TurboQuant at 24.3 GB at 32K, against 22.5 GB for the full cache. On the lab machine, running into the physical limit crashes the driver instead of raising an out-of-memory error (Section 4.8.3 saw the same), so memory pressure is the suspected cause. It is not proven: the error does not name memory, and we could not test the runs on a larger GPU.
 
 #### Limits
 
@@ -1534,7 +1566,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
 **Conclusions.**
 
-1. **Combine eviction with low-bit storage.** At the same stored bytes, keeping three times as many tokens at 4 bits beats keeping few tokens at 16 bits for every method tested, and the advantage grows as the budget shrinks: 2 to 3 points at 20%, 4 to 6 at 10% and 12 to 17 at 5% for KVzip and RestoreKV. RestoreKV with 4-bit storage is the strongest configuration in this project. It is level with the uncompressed model at 10% of the bytes and loses about one point at 5 to 6%. The same holds on 64,000-token documents, where eviction alone loses 8 to 12 points and the 4-bit hybrid loses nothing at 10% of the bytes.
+1. **Combine eviction with low-bit storage.** At the same stored bytes, keeping three times as many tokens at 4 bits beats keeping few tokens at 16 bits for every method tested, and the advantage grows as the budget shrinks: 2 to 3 points at 20%, 4 to 6 at 10% and 12 to 17 at 5% for KVzip and RestoreKV. RestoreKV with 4-bit storage is the strongest configuration in this project. It shows no detected difference from the uncompressed model at 10% of the bytes and loses about one point at 5 to 6%. The same holds on 64,000-token documents, where eviction alone loses 8 to 12 points and the 4-bit hybrid shows no detected loss at 10% of the bytes.
 2. **Choose tokens without the question.** Methods that score tokens by how much the model needs them to reproduce the document (KVzip, RestoreKV) produce one cache that serves any later question. Methods that rely on the question or on calibrated statistics lose planted facts almost completely, and a cache compressed for one question loses heavily on the next.
 3. **Adapting the budget to the content helps only where a fixed setting loses.** A per-content-type budget recovers 1 to 3 points at about 11% memory and nothing at about 21%. Adding 4-bit storage recovers more at the same memory with one fixed setting.
 4. **Removal ratio is not memory.** KVzip, RestoreKV and RDKV, as their libraries run them, mask what they remove and free nothing; without packing, KVzip holds fewer sessions on a GPU than the full cache. With the packed store, the same budget holds about eight times as many sessions.
@@ -1548,7 +1580,7 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 - Sizes are measured from packed buffers for KVzip, RestoreKV, SnapKV, TriAttention and RDKV. For TurboQuant and ResidualKV they are calculated.
 - Serving was measured with one question answered at a time. Many users answered at once, and latency under load, were not measured.
 - RDKV is our re-implementation, because no official code was available, and TriAttention's timing was measured only with its first calibration.
-- The longest documents are 64,000 tokens. RDKV and TurboQuant did not fit on the 32 GB GPU at that length, and the long documents are synthetic, with planted facts.
+- The longest documents are 64,000 tokens. RDKV and TurboQuant failed with a CUDA driver error at that length, with memory pressure the suspected cause, and the long documents are synthetic, with planted facts.
 
 **Plan for DATA 298B.**
 
@@ -1718,6 +1750,10 @@ The full cache scores 98.8 at 32K, 99.4 at 48K and 99.4 at 64K.
 
 \[79\] Snowflake Inc., “Snowflake,” cloud data platform. [Online]. Available: https://www.snowflake.com. Accessed: Dec. 7, 2026.
 
+\[82\] L. Zheng et al., “SGLang: Efficient Execution of Structured Language Model Programs,” arXiv:2312.07104, 2023.
+
+\[83\] NVIDIA, “TensorRT-LLM,” GitHub repository. [Online]. Available: https://github.com/NVIDIA/TensorRT-LLM. Accessed: Dec. 7, 2026.
+
 \[80\] Team 6, “298a-kv-cache-compression,” GitHub repository, main branch, Dec. 7, 2026 (shared harness, scorer, all five methods, result files and report sources). [Online]. Available: https://github.com/samruddhichitnis02/298a-kv-cache-compression
 
 \[81\] Team 6, “Data pipeline notebooks and scripts,” in \[80\], folder Data_pipeline, 2026: processed_longbench/manifest.json, cleaning_log.csv, dqi_before_after.csv, dev_ids.json, train_ids.json, test_ids.json; 03_make_test_split.py, 04_build_warehouse.py and the airflow folder.
@@ -1728,10 +1764,11 @@ The code, the result files and the sources of this report are larger than 3 MB, 
 
 | **Item** | **Location** |
 |----|----|
-| Code, result files, report sources | <https://github.com/samruddhichitnis02/298a-kv-cache-compression> (branch main) |
+| Code and result files | <https://github.com/samruddhichitnis02/298a-kv-cache-compression>, branch main at commit 7a4e283 (December 7, 2026) |
+| Report sources | Folder report/final and report/build_final_report.py, in pull request 154 of the same repository (branch aneessaheba/final-report) |
 | Task tracking | <https://linear.app/samruddhi-chitnis/project/kv-cache-optimization-team-6-b53104cbb094> |
 | Raw data | LongBench v1, public release on Hugging Face (zai-org/LongBench); downloaded by the scripts in Data_pipeline |
-| Processed data and splits | Rebuilt by the scripts in Data_pipeline; split ID lists and checksums are in the repository |
+| Processed data and splits | Rebuilt from the raw archive by the steps below; split ID lists, the manifest and checksums are in Data_pipeline/processed_longbench |
 | Cloud warehouse | Snowflake database TEAM6, schema LONGBENCH; loaded by the Airflow DAG in Data_pipeline/airflow |
 | Model weights | meta-llama/Llama-3.1-8B-Instruct on Hugging Face, under the Llama 3.1 Community License |
 
@@ -1744,5 +1781,7 @@ The code, the result files and the sources of this report are larger than 3 MB, 
 | members | Each member's method code, run scripts and logs |
 | results | One result file per run, and the scripts that regenerate the comparison tables |
 | report | The sections and figures of this report and the script that assembles it |
+
+**To rebuild the processed data.** (1) Run Data_pipeline/Scripts/02_LongBench_Data_Preprocessing.ipynb, which downloads LongBench, cleans it, builds the prompts and writes the processed file. (2) Run `python Data_pipeline/Scripts/03_make_test_split.py` to write the split ID lists. (3) Run `python Data_pipeline/Scripts/04_build_warehouse.py` to build the local warehouse and run the 94 checks. The checksum of the validation file is compared with the value pinned in the manifest. The Airflow DAG in Data_pipeline/airflow runs the same steps and loads Snowflake.
 
 **To reproduce a table.** Clone the repository and run `python results/comparison/compare_methods.py`; it reads the stored result files and rewrites the comparison tables of Section 4.7. Running a method again needs a GPU with 32 GB and access to the model weights; `harness/TOOLS.md` gives one command per experiment.
